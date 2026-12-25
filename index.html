@@ -1,0 +1,2245 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Generate metadata Adobe Stock dan Shutterstock dari aset SVG, EPS, JPG, dan PNG.">
+<!-- PWA: path relatif agar bekerja di root domain maupun subpath (mis. Vercel).
+     manifest.webmanifest, sw.js, dan icons/ disertakan di paket deploy;
+     tanpa file itu aplikasi tetap jalan sebagai halaman biasa. -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#5b4bdb">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0f1e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Metadata Studio">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<title>Microstock Metadata Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3f5fa; --panel:#ffffff; --panel2:#eef1f8; --ink:#151a2e; --muted:#6b7390;
+  --line:#e2e7f2; --accent:#5b4bdb; --accent-ink:#ffffff; --accent-soft:#ece9ff;
+  --ok:#0c9a68; --ok-soft:#dcf5ea; --err:#d63a4e; --err-soft:#fde3e7;
+  --shadow:0 8px 24px rgba(21,26,60,.07); --bar:rgba(255,255,255,.92);
+  --checker:#e8ecf6;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0b0f1e; --panel:#151b31; --panel2:#1c2440; --ink:#eef1fb; --muted:#98a1bf;
+    --line:#283152; --accent:#7c6cff; --accent-soft:#262052;
+    --ok:#2fd598; --ok-soft:#123527; --err:#ff6b7e; --err-soft:#3d1a24;
+    --shadow:0 8px 24px rgba(0,0,0,.35); --bar:rgba(13,17,34,.94); --checker:#1c2440; }
+}
+html[data-theme="light"]{ --bg:#f3f5fa; --panel:#ffffff; --panel2:#eef1f8; --ink:#151a2e; --muted:#6b7390; --line:#e2e7f2; --accent:#5b4bdb; --accent-soft:#ece9ff; --ok:#0c9a68; --ok-soft:#dcf5ea; --err:#d63a4e; --err-soft:#fde3e7; --shadow:0 8px 24px rgba(21,26,60,.07); --bar:rgba(255,255,255,.92); --checker:#e8ecf6; }
+html[data-theme="dark"]{ --bg:#0b0f1e; --panel:#151b31; --panel2:#1c2440; --ink:#eef1fb; --muted:#98a1bf; --line:#283152; --accent:#7c6cff; --accent-soft:#262052; --ok:#2fd598; --ok-soft:#123527; --err:#ff6b7e; --err-soft:#3d1a24; --shadow:0 8px 24px rgba(0,0,0,.35); --bar:rgba(13,17,34,.94); --checker:#1c2440; }
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{display:block}
+
+/* ---------- Top bar ---------- */
+.topbar{position:sticky;top:0;z-index:30;background:var(--bar);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line)}
+.topbar-in{max-width:880px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:8px}
+.brand{font-weight:800;font-size:.98rem;letter-spacing:-.01em;margin-right:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{color:var(--accent)}
+.install-btn{height:40px;flex:0 0 auto;padding:0 14px;border:0;border-radius:12px;background:var(--accent);
+  color:var(--accent-ink);font-weight:800;font-size:.86rem;display:inline-flex;align-items:center;gap:7px}
+.install-btn[hidden]{display:none}
+.install-btn svg{width:16px;height:16px}
+.install-btn:active{transform:scale(.96)}
+.icon-btn{width:40px;height:40px;flex:0 0 40px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel);display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.icon-btn svg{width:19px;height:19px}
+.icon-btn:active{transform:scale(.96)}
+
+main{max-width:880px;margin:0 auto;padding:16px 16px 210px}
+
+/* ---------- Pilih aset ---------- */
+.pick-row{display:flex;gap:10px}
+.pick{flex:1;min-height:56px;border:0;border-radius:16px;background:var(--accent);color:var(--accent-ink);
+  font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:9px;
+  box-shadow:0 10px 22px rgba(91,75,219,.28);transition:transform .1s}
+.pick:active{transform:scale(.985)}
+.pick svg{width:21px;height:21px}
+.pick-folder{width:56px;flex:0 0 56px;border-radius:16px;border:1px solid var(--line);background:var(--panel);
+  display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.pick-folder svg{width:22px;height:22px}
+.pick-folder:active{transform:scale(.96)}
+body.dragging .pick{outline:3px dashed var(--accent);outline-offset:3px}
+
+/* ---------- Toolbar ---------- */
+.toolbar{display:flex;align-items:center;gap:8px;margin:18px 2px 12px}
+.toolbar[hidden]{display:none}
+.count{font-size:.86rem;color:var(--muted);font-weight:600;margin-right:auto}
+.count b{color:var(--ink)}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:3px}
+.seg button{width:38px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--muted);
+  display:flex;align-items:center;justify-content:center}
+.seg button svg{width:17px;height:17px}
+.seg button.active{background:var(--panel);color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.1)}
+.clear-btn{height:40px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--panel);
+  color:var(--muted);font-size:.84rem;font-weight:700}
+
+/* ---------- Asset grid / list ---------- */
+.assets{display:grid;gap:12px}
+/* Grid: tepat 2 kolom di HP dan tablet portrait, 4 di desktop lebar.
+   Kartu seragam: thumbnail kotak 1:1, nama 2 baris tetap, meta 1 baris,
+   chip menempel di bawah -> semua kartu sama tinggi. */
+.assets.grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+@media (min-width:1024px){.assets.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.assets.list{grid-template-columns:1fr;gap:10px}
+.item{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:16px;
+  box-shadow:var(--shadow);overflow:hidden;text-align:left;padding:0;width:100%;
+  display:flex;flex-direction:column;height:100%}
+.item:active{transform:scale(.99)}
+.thumb-wrap{position:relative;flex:0 0 auto;background:repeating-conic-gradient(var(--checker) 0 25%,var(--panel2) 0 50%) 0 0/16px 16px}
+.assets.grid .thumb-wrap{aspect-ratio:1/1;width:100%}
+.thumb{width:100%;height:100%;object-fit:contain;display:block}
+.assets .thumb{padding:14px}
+.assets.list .thumb{padding:9px}
+.thumb-ph{width:100%;height:100%;min-height:64px;display:flex;align-items:center;justify-content:center;
+  font-weight:800;font-size:.95rem;color:var(--accent);letter-spacing:.04em}
+.item-body{padding:10px 12px 12px;min-width:0;flex:1;display:flex;flex-direction:column}
+.item-text{min-width:0}
+.fname{font-size:.82rem;font-weight:700;line-height:1.35;word-break:break-word;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.assets.grid .fname{min-height:2.7em}
+.fmeta{font-size:.72rem;line-height:1.35;color:var(--muted);margin-top:3px;min-height:1.35em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:.7rem;font-weight:800;border-radius:99px;
+  padding:4px 10px;margin-top:auto;align-self:flex-start;background:var(--panel2);color:var(--muted);white-space:nowrap}
+.assets.grid .chip{margin-top:9px}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}
+.chip.err{background:var(--err-soft);color:var(--err)}
+.chip.info{background:var(--accent-soft);color:var(--accent)}
+.spinner{width:11px;height:11px;border-radius:99px;border:2px solid currentColor;border-top-color:transparent;
+  animation:spin .7s linear infinite;flex:0 0 11px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2s}*{transition:none!important}}
+.del{position:absolute;top:7px;right:7px;width:28px;height:28px;border-radius:99px;border:0;z-index:2;
+  background:rgba(15,18,36,.55);color:#fff;font-size:.95rem;line-height:1;
+  display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.del:active{transform:scale(.92)}
+/* List: baris sama tinggi, thumbnail kotak tetap, nama 1 baris,
+   meta (nama asli/format) 1 baris, chip rata kanan, hapus di pojok. */
+.assets.list .item{flex-direction:row;align-items:stretch;height:84px}
+.assets.list .thumb-wrap{width:84px;height:84px;flex:0 0 84px}
+.assets.list .item-body{flex:1;min-width:0;padding:10px 44px 10px 13px;
+  flex-direction:row;align-items:center;gap:10px}
+.assets.list .item-text{flex:1;min-width:0}
+.assets.list .fname{-webkit-line-clamp:1;font-size:.9rem;white-space:nowrap;text-overflow:ellipsis}
+.assets.list .fmeta{margin-top:2px}
+.assets.list .chip{margin:0 0 0 auto;align-self:center;flex:0 0 auto}
+
+/* ---------- Empty ---------- */
+.empty{text-align:center;padding:64px 20px 40px;color:var(--muted)}
+.empty svg{width:52px;height:52px;margin:0 auto 12px;color:var(--muted);opacity:.55}
+.empty div{font-weight:700;color:var(--ink);font-size:1rem}
+.empty p{margin:5px 0 0;font-size:.86rem}
+
+/* ---------- Bottom bar ---------- */
+.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bar);backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);
+  padding:12px 16px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.bottombar-in{max-width:880px;margin:0 auto}
+.progress-row{display:none;align-items:center;gap:10px;margin-bottom:10px}
+.progress-row.show{display:flex}
+.progress{flex:1;height:7px;background:var(--panel2);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .3s}
+.progress-txt{font-size:.8rem;font-weight:800;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gen-btn{width:100%;min-height:54px;border:0;border-radius:15px;background:var(--accent);color:var(--accent-ink);
+  font-weight:800;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:9px;
+  box-shadow:0 10px 22px rgba(91,75,219,.28);transition:transform .1s,background .15s}
+.gen-btn svg{width:20px;height:20px}
+.gen-btn:active{transform:scale(.985)}
+.gen-btn.stop{background:var(--err);box-shadow:0 10px 22px rgba(214,58,78,.3)}
+.gen-btn:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}
+.export-row{display:flex;gap:10px;margin-top:10px}
+.export-btn{flex:1;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--panel);
+  font-weight:800;font-size:.92rem;display:flex;align-items:center;justify-content:center;gap:8px}
+.export-btn svg{width:18px;height:18px;color:var(--accent)}
+.export-btn:active{transform:scale(.98)}
+.export-btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* ---------- Sheets ---------- */
+.sheet-bg{position:fixed;inset:0;background:rgba(9,12,26,.55);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.sheet-bg.open{display:flex}
+.sheet{background:var(--panel);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:10px 20px
+  calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  max-height:92dvh;overflow:auto;animation:up .22s ease}
+@keyframes up{from{transform:translateY(26px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+@media (min-width:640px){.sheet-bg{align-items:center;padding:20px}.sheet{border-radius:22px}}
+.grab{width:42px;height:5px;border-radius:99px;background:var(--line);margin:2px auto 14px}
+.sheet h2{margin:0 0 16px;font-size:1.05rem;font-weight:800}
+.sheet .close-x{float:right}
+label.f{display:block;font-size:.8rem;font-weight:700;color:var(--muted);margin:0 0 6px}
+.field{margin-bottom:14px}
+input[type=text],input[type=password],input[type=url]{width:100%;min-height:48px;background:var(--panel2);
+  border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:.94rem}
+.key-row{display:flex;gap:8px}
+.key-row input{flex:1;min-width:0}
+.mini-btn{flex:0 0 auto;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel);font-weight:700;font-size:.86rem}
+.key-clear{margin-top:6px;border:0;background:transparent;color:var(--err);
+  font-size:.82rem;font-weight:700;padding:5px 2px}
+.check{display:flex;gap:10px;align-items:center;font-size:.88rem;font-weight:600;cursor:pointer;padding:6px 0}
+.check input{width:21px;height:21px;flex:0 0 21px;accent-color:var(--accent);margin:0}
+.sheet-actions{display:flex;gap:10px;margin-top:6px}
+.sheet-actions .primary{flex:1;min-height:50px;border:0;border-radius:13px;background:var(--accent);
+  color:var(--accent-ink);font-weight:800}
+.sheet-actions .plain{flex:1;min-height:50px;border-radius:13px;border:1px solid var(--line);
+  background:var(--panel);font-weight:800}
+.status-line{font-size:.84rem;color:var(--muted);line-height:1.5;margin:12px 0 0;min-height:1.2em;word-break:break-word}
+.status-line.ok{color:var(--ok);font-weight:600}
+.status-line.err{color:var(--err);font-weight:600}
+.tiny{font-size:.76rem;color:var(--muted);line-height:1.5;margin:14px 0 0}
+.menu-btn{width:100%;min-height:54px;border:1px solid var(--line);background:var(--panel);border-radius:14px;
+  font-weight:800;font-size:.95rem;display:flex;align-items:center;gap:11px;padding:0 16px;margin-bottom:10px;text-align:left}
+.menu-btn svg{width:20px;height:20px;color:var(--accent);flex:0 0 20px}
+.menu-btn:active{transform:scale(.99)}
+.menu-btn:disabled{opacity:.45;cursor:not-allowed}
+.menu-btn small{display:block;font-weight:600;color:var(--muted);font-size:.76rem;margin-top:1px}
+.menu-btn.danger{color:var(--err)}
+.menu-btn.danger svg{color:var(--err)}
+.format-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.format-btn{min-height:64px;border:1px solid var(--line);background:var(--panel);border-radius:14px;
+  font-weight:800;font-size:1.05rem;letter-spacing:.03em}
+.format-btn:active{transform:scale(.98);border-color:var(--accent);color:var(--accent)}
+/* preview sheet */
+.preview-img{border-radius:16px;overflow:hidden;border:1px solid var(--line);
+  background:repeating-conic-gradient(var(--checker) 0 25%,var(--panel2) 0 50%) 0 0/18px 18px;
+  display:flex;align-items:center;justify-content:center;min-height:180px;max-height:46dvh}
+.preview-img img{max-width:100%;max-height:46dvh;object-fit:contain}
+.preview-img .thumb-ph{font-size:1.6rem;padding:60px 0;min-height:180px}
+.preview-stage{position:relative;width:100%;line-height:0}
+.preview-stage .thumb{width:100%;height:auto;max-height:46dvh;padding:0;margin:0 auto}
+.wire-overlay{position:absolute;inset:0;pointer-events:none;line-height:normal}
+.wire-overlay svg{width:100%;height:100%;display:block}
+.wire-overlay canvas{width:100%;height:100%;display:block;object-fit:contain}
+.preview-img.wire-on .preview-stage .thumb,.layer-preview.wire-on img{opacity:.3}
+.wire-btn{position:absolute;top:10px;right:10px;z-index:3;min-height:36px;padding:0 14px;
+  border-radius:99px;border:1px solid var(--line);background:var(--bar);color:var(--ink);
+  font-size:.8rem;font-weight:800;backdrop-filter:blur(8px);line-height:1}
+.wire-btn.active{background:#0096ff;border-color:#0096ff;color:#fff}
+.wire-btn:active{transform:scale(.96)}
+.preview-name{font-weight:800;word-break:break-all;line-height:1.4;margin:14px 0 2px}
+.preview-sub{font-size:.82rem;color:var(--muted);word-break:break-all;line-height:1.5}
+.preview-chips{margin:4px 0 16px}
+
+/* ---------- Layer (susunan objek SVG) ---------- */
+#previewSheet .sheet{position:relative}
+#previewSheet .sheet.layer-open{display:flex;flex-direction:column;overflow:hidden;height:94dvh}
+#previewSheet .sheet.layer-open .grab,#previewSheet .sheet.layer-open h2{display:none}
+#previewSheet .sheet.layer-open .close-x{position:absolute;top:12px;right:16px;z-index:5;float:none}
+#previewSheet .sheet.layer-open #previewBody{flex:1;min-height:0;display:flex}
+.layer-wrap{flex:1;min-height:0;display:flex;flex-direction:column;width:100%}
+.layer-head{display:flex;align-items:center;gap:10px;padding:2px 48px 10px 0}
+.layer-back{width:40px;height:40px;flex:0 0 40px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel);font-size:1.25rem;line-height:1;color:var(--muted)}
+.layer-head b{font-size:1.02rem}
+.layer-head span{display:block;font-size:.76rem;color:var(--muted);font-weight:600;margin-top:1px}
+.layer-dirty{margin-left:auto;font-size:.72rem;font-weight:800;color:var(--accent);
+  background:var(--accent-soft);border-radius:99px;padding:3px 9px;white-space:nowrap}
+.layer-dirty[hidden]{display:none}
+.layer-preview{position:relative;flex:0 0 auto;height:min(26dvh,205px);min-height:140px;border-radius:16px;overflow:hidden;
+  border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+  background:repeating-conic-gradient(var(--checker) 0 25%,var(--panel2) 0 50%) 0 0/18px 18px}
+.layer-preview img{max-width:100%;max-height:100%;object-fit:contain}
+.layer-hint{font-size:.74rem;color:var(--muted);margin:9px 2px 7px;line-height:1.45}
+.layer-list{flex:1;min-height:90px;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  border:1px solid var(--line);border-radius:14px;background:var(--panel2);padding:5px}
+.layer-row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:12px;
+  border:1.5px solid transparent;cursor:pointer;min-height:56px}
+.layer-row:active{background:var(--panel)}
+.layer-row.selected{background:var(--accent-soft)}
+.layer-row.highlighted{border-color:#e600b8;background:var(--panel)}
+.layer-row.is-hidden{opacity:.48}
+.layer-row input[type=checkbox]{width:21px;height:21px;flex:0 0 21px;accent-color:var(--accent);margin:0}
+.layer-badge{flex:0 0 auto;min-width:30px;text-align:center;font-size:.82rem;font-weight:800;color:var(--accent);
+  background:var(--accent-soft);border-radius:9px;padding:6px 7px;font-variant-numeric:tabular-nums}
+.layer-row.selected .layer-badge{background:var(--panel)}
+.layer-swatches{display:flex;flex:0 0 auto;padding-left:5px}
+.layer-swatch{width:17px;height:17px;flex:0 0 17px;border-radius:6px;border:1.5px solid var(--panel);
+  margin-left:-5px;background:repeating-conic-gradient(var(--checker) 0 25%,var(--panel) 0 50%) 0 0/8px 8px}
+.layer-name{flex:1;min-width:0}
+.layer-name b{display:block;font-size:.92rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer-name span{display:block;font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer-eye{width:36px;height:36px;flex:0 0 36px;border:0;background:transparent;color:var(--muted);
+  display:flex;align-items:center;justify-content:center;border-radius:9px}
+.layer-eye svg{width:19px;height:19px}
+.layer-eye:active{background:var(--panel)}
+.layer-more{width:100%;min-height:42px;margin-top:6px;border:1px dashed var(--line);border-radius:11px;
+  background:var(--panel);font-weight:800;font-size:.84rem;color:var(--accent)}
+.layer-empty{text-align:center;color:var(--muted);font-size:.86rem;padding:34px 16px;line-height:1.55}
+.layer-bar{flex:0 0 auto;padding-top:10px}
+.layer-count{font-size:.78rem;font-weight:800;color:var(--muted);margin:0 2px 7px}
+.layer-count b{color:var(--accent)}
+.layer-btns{display:flex;flex-wrap:wrap;gap:7px}
+.layer-btns button{flex:1 1 auto;min-height:42px;padding:0 10px;border-radius:11px;border:1px solid var(--line);
+  background:var(--panel);font-weight:800;font-size:.8rem;white-space:nowrap}
+.layer-btns button:active{transform:scale(.97)}
+.layer-btns button:disabled{opacity:.42;cursor:not-allowed}
+.layer-btns .danger{color:var(--err);border-color:var(--err-soft);background:var(--err-soft)}
+.layer-btns .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.layer-btns.row2{margin-top:7px}
+.layer-btns.row1{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.layer-btns.row2 button{color:var(--muted)}
+.layer-btns.row2 .primary{color:var(--accent-ink)}
+
+/* ---------- Toast ---------- */
+#toast{position:fixed;left:50%;transform:translate(-50%,16px);
+  bottom:calc(178px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:#171d38;color:#fff;border-radius:12px;padding:12px 17px;font-size:.88rem;font-weight:600;
+  box-shadow:0 14px 36px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:.22s;z-index:70;
+  max-width:min(92vw,460px);text-align:center;line-height:1.45}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<header class="topbar"><div class="topbar-in">
+  <div class="brand">Metadata <span>Studio</span></div>
+  <button class="install-btn" id="btnInstall" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
+    Install
+  </button>
+  <button class="icon-btn" id="btnTheme" aria-label="Tema terang / gelap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M20 13.2A8.5 8.5 0 1 1 10.8 4 6.8 6.8 0 0 0 20 13.2z"/></svg>
+  </button>
+  <button class="icon-btn" id="btnSettings" aria-label="Pengaturan API">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+  </button>
+</div></header>
+
+<main>
+  <div class="pick-row">
+    <button class="pick" id="btnPick">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5m0 0 4 4m-4-4L8 9"/><path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+      Pilih Aset
+    </button>
+    <button class="pick-folder" id="btnFolder" aria-label="Pilih folder" title="Pilih folder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </button>
+  </div>
+  <input type="file" id="fileInput" accept=".svg,.eps,.jpg,.jpeg,.png" multiple hidden>
+  <input type="file" id="folderInput" webkitdirectory hidden>
+  <input type="file" id="companionInput" accept=".jpg,.jpeg,.png" hidden>
+
+  <div class="toolbar" id="toolbar" hidden>
+    <div class="count" id="count"></div>
+    <button class="clear-btn" id="btnClear">Hapus semua</button>
+    <div class="seg" role="group" aria-label="Tampilan daftar">
+      <button id="btnGrid" aria-label="Grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
+      <button id="btnList" aria-label="List"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg></button>
+    </div>
+  </div>
+
+  <div id="assetArea"></div>
+</main>
+
+<div class="bottombar"><div class="bottombar-in">
+  <div class="progress-row" id="progressRow">
+    <div class="progress" aria-hidden="true"><i id="progressFill"></i></div>
+    <div class="progress-txt" id="progressTxt">0/0 · 0%</div>
+  </div>
+  <button class="gen-btn" id="btnGenerate" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+    <span id="genLabel">Generate Metadata</span>
+  </button>
+  <div class="export-row">
+    <button class="export-btn" id="btnExportAsset" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
+      Export Asset
+    </button>
+    <button class="export-btn" id="btnExportMeta" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>
+      Export Metadata
+    </button>
+  </div>
+</div></div>
+
+<!-- Settings sheet -->
+<div class="sheet-bg" id="settingsSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Pengaturan API">
+  <div class="grab"></div>
+  <button class="icon-btn close-x" data-close aria-label="Tutup">✕</button>
+  <h2>API FreeModel</h2>
+  <div class="field"><label class="f" for="cfgBase">Base URL</label>
+    <input type="url" id="cfgBase" aria-label="Base URL" autocomplete="off" spellcheck="false"></div>
+  <div class="field"><label class="f" for="cfgKey">API Key</label>
+    <div class="key-row">
+      <input type="password" id="cfgKey" aria-label="API Key" placeholder="fm_…" autocomplete="off" spellcheck="false">
+      <button class="mini-btn" id="btnShowKey" type="button">Lihat</button>
+    </div>
+    <button class="key-clear" id="btnClearKey" type="button">Hapus key</button>
+  </div>
+  <div class="field"><label class="f" for="cfgModel">Model</label>
+    <input type="text" id="cfgModel" aria-label="Model" list="modelList" autocomplete="off" spellcheck="false">
+    <datalist id="modelList"></datalist></div>
+  <label class="check"><input type="checkbox" id="cfgLocal" aria-label="Mode lokal tanpa API"><span>Mode lokal (tanpa API)</span></label>
+  <div class="sheet-actions" style="margin-top:14px">
+    <button class="plain" id="btnTest">Test</button>
+    <button class="primary" id="btnSaveCfg">Simpan</button>
+  </div>
+  <p class="status-line" id="cfgStatus" role="status"></p>
+  <p class="tiny">Key tersimpan otomatis di browser ini dan tetap ada setelah aplikasi diperbarui. Aset AI hanya untuk Adobe Stock berlabel AI.</p>
+</div></div>
+
+<!-- Export metadata sheet -->
+<div class="sheet-bg" id="exportSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Export metadata">
+  <div class="grab"></div>
+  <button class="icon-btn close-x" data-close aria-label="Tutup">✕</button>
+  <h2>Export Metadata</h2>
+  <button class="menu-btn" id="expAdobe">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>
+    <span>Adobe Stock<small>CSV</small></span></button>
+  <button class="menu-btn" id="expSs">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>
+    <span>Shutterstock<small>CSV</small></span></button>
+  <button class="menu-btn" id="expBoth">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 7h11v14H8z"/><path d="M5 17H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v1"/></svg>
+    <span>Keduanya<small>2 file CSV</small></span></button>
+</div></div>
+
+<!-- Export asset sheet -->
+<div class="sheet-bg" id="assetSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Export asset">
+  <div class="grab"></div>
+  <button class="icon-btn close-x" data-close aria-label="Tutup">✕</button>
+  <h2>Export Asset</h2>
+  <button class="menu-btn" data-format="original">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>
+    <span>Format Asli<small>ZIP + CSV</small></span></button>
+  <div class="format-grid">
+    <button class="format-btn" data-format="eps">EPS</button>
+    <button class="format-btn" data-format="svg">SVG</button>
+    <button class="format-btn" data-format="png">PNG</button>
+    <button class="format-btn" data-format="jpg">JPG</button>
+  </div>
+</div></div>
+
+<!-- Preview sheet -->
+<div class="sheet-bg" id="previewSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Preview aset">
+  <div class="grab"></div>
+  <button class="icon-btn close-x" data-close aria-label="Tutup">✕</button>
+  <h2>Preview</h2>
+  <div id="previewBody"></div>
+</div></div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ================= Konstanta ================= */
+const ADOBE_CATS=[[1,"Animals"],[2,"Buildings and Architecture"],[3,"Business"],[4,"Drinks"],[5,"The Environment"],[6,"States of Mind"],[7,"Food"],[8,"Graphic Resources"],[9,"Hobbies and Leisure"],[10,"Industry"],[11,"Landscapes"],[12,"Lifestyle"],[13,"People"],[14,"Plants and Flowers"],[15,"Culture and Religion"],[16,"Science"],[17,"Social Issues"],[18,"Sports"],[19,"Technology"],[20,"Transport"],[21,"Travel"]];
+const SS_CATS=["Abstract","Animals/Wildlife","Arts","Backgrounds/Textures","Beauty/Fashion","Buildings/Landmarks","Business/Finance","Celebrities","Education","Food and Drink","Healthcare/Medical","Holidays","Industrial","Interiors","Miscellaneous","Nature","Objects","Parks/Outdoor","People","Religion","Science","Signs/Symbols","Sports/Recreation","Technology","Transportation","Vintage"];
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const fmtSize=b=>b<1024?b+" B":b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(2)+" MB";
+const extOf=n=>(n.split(".").pop()||"").toLowerCase();
+const baseOf=n=>n.replace(/\.[^.]+$/,"");
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let toastTimer;
+function toast(msg,ms){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),ms||3000);}
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800);}
+
+/* ================= State & penyimpanan (kunci sama seperti versi lama) ================= */
+let assets=[];
+let viewMode=localStorage.getItem("mms-view")||"grid";
+let previewId=null, companionTarget=null, layerState=null;
+let previewWire=false, previewWireToken=0, layerWire=false;
+const wireCache=new Map();
+const settings=Object.assign({base:"https://freemodel.in/v1",model:"deepseek-v4.1-flash-1017",temp:0.4,tokens:1500,kwAdobe:40,kwSs:45,remember:true,theme:"system",localMode:false,concurrency:2},
+  JSON.parse(localStorage.getItem("mms-settings")||"{}"));
+function saveSettings(){localStorage.setItem("mms-settings",JSON.stringify(settings));}
+/* Key hasil tempel sering membawa "Bearer ", tanda kutip, spasi, atau baris baru.
+   Baris baru di header membuat fetch melempar error jaringan, jadi dibersihkan di sini. */
+function cleanKey(k){return String(k||"").trim()
+  .replace(/^authorization\s*:\s*/i,"").replace(/^bearer\s+/i,"")
+  .replace(/^["'`]+|["'`]+$/g,"").replace(/\s+/g,"");}
+/* API key SELALU persisten di localStorage dengan nama kunci tetap "mms-key"
+   (jangan diganti di revisi berikutnya) agar tetap ada setelah aplikasi
+   diperbarui. Key lama dari sessionStorage (mode "ingat" mati di versi lama)
+   dimigrasikan sekali ke localStorage saat halaman dibuka. */
+function migrateKey(){
+  try{
+    const sesi=cleanKey(sessionStorage.getItem("mms-key")||"");
+    if(sesi)localStorage.setItem("mms-key",sesi);
+    sessionStorage.removeItem("mms-key");
+  }catch(e){}
+  settings.remember=true;
+}
+function getKey(){
+  try{return cleanKey(localStorage.getItem("mms-key")||"");}catch(e){return "";}
+}
+function setKey(k){
+  k=cleanKey(k);
+  try{
+    sessionStorage.removeItem("mms-key");
+    if(k)localStorage.setItem("mms-key",k);
+    else localStorage.removeItem("mms-key");
+  }catch(e){}
+}
+migrateKey();
+
+const idb={db:null,
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open("microstock-metadata-studio",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("assets",{keyPath:"id"});
+    r.onsuccess=()=>{idb.db=r.result;res();};r.onerror=()=>rej(r.error);});},
+  tx(mode){return idb.db.transaction("assets",mode).objectStore("assets");},
+  put(rec){return new Promise((res,rej)=>{const q=idb.tx("readwrite").put(rec);q.onsuccess=res;q.onerror=()=>rej(q.error);});},
+  del(id){return new Promise((res,rej)=>{const q=idb.tx("readwrite").delete(id);q.onsuccess=res;q.onerror=()=>rej(q.error);});},
+  clear(){return new Promise((res,rej)=>{const q=idb.tx("readwrite").clear();q.onsuccess=res;q.onerror=()=>rej(q.error);});},
+  all(){return new Promise((res,rej)=>{const q=idb.tx("readonly").getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error);});},
+  get(id){return new Promise((res,rej)=>{const q=idb.tx("readonly").get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}
+};
+function serializable(a){const{previewUrl,...rest}=a;return rest;}
+async function persistAsset(a,blob,companionBlob,backupBlob){
+  const prev=await idb.get(a.id).catch(()=>null);
+  await idb.put({...serializable(a),blob:blob!==undefined?blob:(prev?prev.blob:null),
+    companionBlob:companionBlob!==undefined?companionBlob:(prev?prev.companionBlob:null),
+    backupBlob:backupBlob!==undefined?backupBlob:(prev?prev.backupBlob:null)});
+}
+async function assetBlob(a){const r=await idb.get(a.id);return r?r.blob:null;}
+async function companionBlobOf(a){const r=await idb.get(a.id);return r?r.companionBlob:null;}
+async function backupBlobOf(a){const r=await idb.get(a.id);return r?r.backupBlob:null;}
+const hasMeta=a=>!!(a.meta&&a.meta.title);
+
+/* ================= Rename ================= */
+function emptyMeta(a){return{title:"",description:"",keywords:[],adobeCategory:8,ssCategories:["Objects",""],
+  editorial:false,mature:false,illustration:["svg","eps"].includes(a.ext),releases:""};}
+function dedupeKw(list){const seen=new Set(),out=[];for(const k of list||[]){const v=String(k).trim().toLowerCase().replace(/\s+/g," ");
+  if(v&&!seen.has(v)){seen.add(v);out.push(v);}}return out;}
+function slugify(title){return title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
+  .replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
+function smartName(a,used){
+  if(a.keepOriginal||!hasMeta(a))return a.origName;
+  const ext="."+a.ext, maxBase=30-ext.length;
+  let base=slugify(a.meta.title)||"asset";
+  if(base.length>maxBase){base=base.slice(0,maxBase);const cut=base.lastIndexOf("-");if(cut>8)base=base.slice(0,cut);}
+  base=base.replace(/-+$/,"")||"asset";
+  let name=base+ext,n=2;
+  while(used.has(name.toLowerCase())){const suf="-"+n++;name=base.slice(0,maxBase-suf.length).replace(/-+$/,"")+suf+ext;}
+  return name;
+}
+function refreshNames(){
+  const used=new Set();
+  for(const a of assets){a.finalName=smartName(a,used);used.add(a.finalName.toLowerCase());}
+}
+
+/* ================= Upload & preview ================= */
+async function svgSummary(blob){
+  try{const text=await blob.text();const doc=new DOMParser().parseFromString(text,"image/svg+xml");
+    const titles=[...doc.querySelectorAll("title,desc")].map(e=>e.textContent.trim()).filter(Boolean);
+    const texts=[...doc.querySelectorAll("text")].map(e=>e.textContent.trim()).filter(Boolean).slice(0,12);
+    const colors=[...new Set((text.match(/#[0-9a-fA-F]{3,8}\b/g)||[]).map(c=>c.toLowerCase()))].slice(0,10);
+    const shapes={};["path","circle","rect","line","polyline","polygon","ellipse"].forEach(t=>{const n=doc.getElementsByTagName(t).length;if(n)shapes[t]=n;});
+    return{titles,texts,colors,shapes,viewBox:doc.documentElement.getAttribute("viewBox")||""};
+  }catch(e){return{titles:[],texts:[],colors:[],shapes:{},viewBox:""};}
+}
+async function epsInfo(blob){
+  const buf=new Uint8Array(await blob.slice(0,Math.min(blob.size,2*1024*1024)).arrayBuffer());
+  let text="";for(let i=0;i<buf.length;i+=8192)text+=String.fromCharCode.apply(null,buf.subarray(i,i+8192));
+  const grab=re=>{const m=text.match(re);return m?m[1].trim():"";};
+  const info={title:grab(/%%Title:\s*(.+)/),creator:grab(/%%Creator:\s*(.+)/),
+    boundingBox:grab(/%%BoundingBox:\s*(.+)/),previewBlob:null,
+    colorOps:(text.match(/setrgbcolor|setcmykcolor|setgray/g)||[]).length};
+  for(let i=0;i<buf.length-1;i++){if(buf[i]===0xFF&&buf[i+1]===0xD8){
+    for(let j=buf.length-2;j>i;j--){if(buf[j]===0xFF&&buf[j+1]===0xD9&&j-i>2000){
+      info.previewBlob=new Blob([buf.subarray(i,j+2)],{type:"image/jpeg"});break;}}
+    break;}}
+  return info;
+}
+async function addFiles(fileList){
+  const files=[...fileList].filter(f=>["svg","eps","jpg","jpeg","png"].includes(extOf(f.name)));
+  if(!files.length){toast("Tidak ada aset SVG/EPS/JPG/PNG.");return;}
+  for(const f of files){
+    const ext=extOf(f.name)==="jpeg"?"jpg":extOf(f.name);
+    const a={id:uid(),origName:f.name,ext,size:f.size,type:f.type||ext.toUpperCase(),
+      status:"pending",selected:true,keepOriginal:false,finalName:f.name,meta:null,
+      source:"",lowConfidence:false,error:"",svgSummary:null,epsSummary:null,
+      previewUrl:null,companionName:"",hasBlob:true,hasCompanion:false,createdAt:Date.now()};
+    a.meta=emptyMeta(a);
+    let companion=null;
+    if(ext==="svg"){a.svgSummary=await svgSummary(f);a.previewUrl=URL.createObjectURL(f);}
+    else if(ext==="eps"){const info=await epsInfo(f);companion=info.previewBlob||null;
+      a.epsSummary={title:info.title,creator:info.creator,boundingBox:info.boundingBox,colorOps:info.colorOps,embeddedPreview:!!companion};
+      if(companion){a.hasCompanion=true;a.companionName="preview tertanam EPS";a.previewUrl=URL.createObjectURL(companion);}}
+    else a.previewUrl=URL.createObjectURL(f);
+    assets.push(a);refreshNames();
+    await persistAsset(a,f,companion);
+  }
+  render();
+  toast(files.length+" aset masuk");
+}
+function thumbHTML(a){
+  if(a.previewUrl)return '<img class="thumb" src="'+a.previewUrl+'" alt="">';
+  return '<div class="thumb-ph">'+esc(a.ext.toUpperCase())+"</div>";
+}
+function chipHTML(a){
+  if(a.status==="processing")return '<span class="chip info"><span class="spinner"></span>Proses</span>';
+  if(a.status==="failed")return '<span class="chip err">Gagal</span>';
+  if(hasMeta(a))return '<span class="chip ok">✓ Metadata'+(a.source==="local"?" · Lokal":"")+"</span>";
+  return '<span class="chip">Siap</span>';
+}
+
+/* ================= AI (FreeModel, OpenAI-compatible) =================
+   Satu jalur konfigurasi untuk Test dan Generate: normalizeBase + getKey +
+   settings.model. CORS FreeModel mengizinkan origin mana pun pada /v1/*,
+   tetapi server kadang memutus koneksi, jadi error jaringan/5xx/429 diulang
+   dengan backoff dan setiap request punya batas waktu. */
+function normalizeBase(raw){
+  let b=String(raw||"").trim().replace(/\s+/g,"").replace(/^["'`]+|["'`]+$/g,"");
+  if(!b)return "https://freemodel.in/v1";
+  if(!/^https?:\/\//i.test(b))b="https://"+b.replace(/^\/+/,"");
+  b=b.replace(/[?#].*$/,"").replace(/([^:])\/{2,}/g,"$1/").replace(/\/+$/,"");
+  /* Buang endpoint yang ikut tertempel: .../v1/chat/completions, .../models/id, dll. */
+  b=b.replace(/\/(chat\/completions|completions|models(\/[^/]+)?|responses|messages|embeddings)$/i,"");
+  b=b.replace(/(\/v1)+$/i,"/v1");
+  if(!/\/v\d+$/i.test(b))b+="/v1";
+  return b;
+}
+function apiBase(){return normalizeBase(settings.base);}
+function abortError(){const e=new Error("Dibatalkan");e.name="AbortError";return e;}
+function sleepSignal(ms,signal){return new Promise(res=>{
+  if(signal&&signal.aborted)return res();
+  const t=setTimeout(done,ms);
+  function done(){clearTimeout(t);if(signal)signal.removeEventListener("abort",done);res();}
+  if(signal)signal.addEventListener("abort",done,{once:true});
+});}
+function apiHttpError(status,data,path,key,retryAfter){
+  const se=(data&&data.error)||{};
+  const code=String(se.code||"");
+  let server=String(se.message||"");
+  if(key)server=server.split(key).join(""); /* key tidak pernah ditampilkan */
+  let msg;
+  if(status===401)msg="401 · API key ditolak. Salin ulang key fm_… dari Dashboard FreeModel (key lama yang di-rotate/dicabut tidak berlaku).";
+  else if(status===402)msg="402 · Kuota atau saldo habis. Top up atau upgrade plan di FreeModel.";
+  else if(status===403&&code==="insufficient_scope")msg="403 · Key kurang scope. Aktifkan inference dan models:read pada key.";
+  else if(status===403&&code==="upgrade_required")msg="403 · Model \""+settings.model+"\" butuh plan berbayar. Pakai model gratis, mis. deepseek-v4.1-flash-1017.";
+  else if(status===403&&code==="key_paused")msg="403 · Key sedang dijeda (paused) di Dashboard FreeModel.";
+  else if(status===403)msg="403 · Ditolak server"+(server?": "+server.slice(0,140):".");
+  else if(status===404&&path.indexOf("/models")===0)msg="404 · Endpoint tidak ditemukan. Periksa Base URL ("+apiBase()+").";
+  else if(status===404)msg="404 · Model \""+settings.model+"\" tidak ditemukan. Tekan Test, lalu pilih model dari daftar.";
+  else if(status===413)msg="413 · Gambar terlalu besar untuk server.";
+  else if(status===422&&/unsupported|vision|image|multimodal/i.test(code+" "+server))msg="422 · Model \""+settings.model+"\" tidak mendukung gambar (vision). Pilih model vision.";
+  else if(status===429)msg="429 · Terlalu cepat (rate limit). Tunggu sebentar lalu coba lagi.";
+  else if(status>=500)msg=status+" · Server FreeModel bermasalah sementara. Coba lagi.";
+  else msg=status+" · "+(server?server.slice(0,160):"Request ditolak server.");
+  if(code&&status!==403&&status!==404)msg+=" ("+code+")";
+  const err=new Error(msg);
+  err.status=status;err.code=code;err.serverMessage=server;err.isApi=true;
+  err.retryable=status===429||status>=500;
+  err.retryAfter=retryAfter||0;
+  return err;
+}
+async function apiFetch(path,opts,cfg){
+  opts=opts||{};cfg=cfg||{};
+  const key=getKey();if(!key)throw new Error("API key belum diisi.");
+  const ext=opts.signal||null;
+  if(ext&&ext.aborted)throw abortError();
+  const ctl=new AbortController();let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;ctl.abort();},cfg.timeout||60000);
+  const onAbort=()=>ctl.abort();
+  if(ext)ext.addEventListener("abort",onAbort,{once:true});
+  try{
+    const headers={"Authorization":"Bearer "+key};
+    if(opts.body)headers["Content-Type"]="application/json";
+    const res=await fetch(apiBase()+path,{method:opts.method||"GET",body:opts.body,
+      headers,mode:"cors",credentials:"omit",signal:ctl.signal});
+    const text=await res.text();
+    let data=null;try{data=text?JSON.parse(text):null;}catch(e){data=null;}
+    if(!res.ok)throw apiHttpError(res.status,data,path,key,Number(res.headers.get("Retry-After"))||0);
+    if(data===null){const e=new Error("Respons FreeModel kosong atau tidak valid. Coba lagi.");
+      e.isApi=true;e.retryable=true;throw e;}
+    return data;
+  }catch(e){
+    if(e&&e.isApi)throw e;
+    if(ext&&ext.aborted)throw abortError();
+    const err=new Error(timedOut
+      ?"Waktu habis menunggu FreeModel. Coba lagi."
+      :"Jaringan gagal menjangkau FreeModel (koneksi terputus atau diblokir). Coba lagi; bila di dalam aplikasi tetap gagal, buka file HTML ini di browser.");
+    err.network=true;err.retryable=true;throw err;
+  }finally{
+    clearTimeout(timer);
+    if(ext)ext.removeEventListener("abort",onAbort);
+  }
+}
+async function apiRequest(path,opts,cfg){
+  opts=opts||{};cfg=cfg||{};
+  const retries=cfg.retries===undefined?2:cfg.retries;
+  let last=null;
+  for(let i=0;i<=retries;i++){
+    try{return await apiFetch(path,opts,cfg);}
+    catch(e){
+      last=e;
+      if(!e.retryable||i===retries||(opts.signal&&opts.signal.aborted))throw e;
+      const wait=e.retryAfter?Math.min(15000,e.retryAfter*1000)
+        :Math.min(8000,800*Math.pow(2,i))+Math.random()*400;
+      await sleepSignal(wait,opts.signal);
+      if(opts.signal&&opts.signal.aborted)throw abortError();
+    }
+  }
+  throw last;
+}
+async function testConnection(){
+  let ids=null,note="";
+  try{
+    const data=await apiRequest("/models",{method:"GET"},{timeout:20000,retries:2});
+    ids=(data.data||[]).map(m=>m.id).filter(Boolean);
+    $("#modelList").innerHTML=ids.map(id=>'<option value="'+esc(id)+'">').join("");
+  }catch(e){
+    /* Key tanpa models:read tetap bisa generate; buktikan lewat ping di bawah. */
+    if(e.status!==403)throw e;
+    note="daftar model tidak diizinkan key ini";
+  }
+  if(ids&&ids.length&&!ids.includes(settings.model))
+    return{ids,bad:true,warning:"model \""+settings.model+"\" tidak ada di daftar — pilih dari daftar model"};
+  /* Ping inference sungguhan: menangkap 402/403/404 yang tidak terlihat dari /models. */
+  await apiRequest("/chat/completions",{method:"POST",body:JSON.stringify({
+    model:settings.model,messages:[{role:"user",content:"ping"}],max_tokens:32})},
+    {timeout:30000,retries:1});
+  return{ids,warning:note};
+}
+function loadImage(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("Gambar tidak bisa dibaca."));i.src=src;});}
+async function rasterize(blob,maxDim){
+  const url=URL.createObjectURL(blob);
+  try{const img=await loadImage(url);
+    const scale=Math.min(1,maxDim/Math.max(img.naturalWidth||maxDim,img.naturalHeight||maxDim));
+    const w=Math.max(1,Math.round((img.naturalWidth||maxDim)*scale)),h=Math.max(1,Math.round((img.naturalHeight||maxDim)*scale));
+    const c=document.createElement("canvas");c.width=w;c.height=h;
+    const ctx=c.getContext("2d");ctx.fillStyle="#ffffff";ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
+    return c.toDataURL("image/jpeg",0.85);
+  }finally{URL.revokeObjectURL(url);}
+}
+async function visionPayload(a){
+  const blob=await assetBlob(a);
+  if(a.ext==="svg"&&blob)return{image:await rasterize(blob,1024),note:"SVG dirasterisasi ke JPEG untuk analisis visual."};
+  if((a.ext==="jpg"||a.ext==="png")&&blob)return{image:await rasterize(blob,1280),note:""};
+  if(a.ext==="eps"){
+    const comp=await companionBlobOf(a);
+    if(comp)return{image:await rasterize(comp,1024),note:"Gambar adalah preview pendamping EPS."};
+    return{image:null,note:"EPS tanpa preview visual."};
+  }
+  return{image:null,note:""};
+}
+function aiPrompt(a,note){
+  const kwTarget=Math.max(settings.kwAdobe,settings.kwSs);
+  const ctx=["Filename: "+a.origName,"Format: "+a.ext.toUpperCase()];
+  if(a.svgSummary){const s=a.svgSummary;
+    if(s.titles.length)ctx.push("SVG title/desc: "+s.titles.join(" | "));
+    if(s.texts.length)ctx.push("SVG text elements: "+s.texts.join(" | "));
+    if(s.colors.length)ctx.push("SVG colors: "+s.colors.join(", "));
+    const sh=Object.entries(s.shapes).map(([k,v])=>k+"×"+v).join(", ");if(sh)ctx.push("SVG shapes: "+sh);}
+  if(a.epsSummary){const s=a.epsSummary;
+    ctx.push("EPS PostScript header — Title: "+(s.title||"-")+", Creator: "+(s.creator||"-")+", BoundingBox: "+(s.boundingBox||"-"));}
+  if(note)ctx.push(note);
+  return "You are a senior microstock metadata specialist for Adobe Stock and Shutterstock. Analyze the asset and return ONLY a JSON object (no markdown fences) with exactly these fields:\n"+
+  '{"title":string,"description":string,"keywords":[string],"adobeCategory":number,"shutterstockCategories":[string,string],"editorial":boolean,"matureContent":boolean,"illustration":boolean,"confidence":"high"|"low"}\n'+
+  "Rules:\n"+
+  "- title: English, descriptive, SEO-friendly, max 70 characters, NO commas, no keyword stuffing, only claims supported by the visual.\n"+
+  "- description: English natural sentence(s) for Shutterstock, at least 5 words, factual, no forced keyword repetition.\n"+
+  "- keywords: about "+kwTarget+" English keywords (max 50), most important first (first 10 matter most), relevant to visible objects/concepts, no duplicates, no irrelevant generics, no brand/trademark names, do not invent brands, people, places or elements not present.\n"+
+  "- adobeCategory: one number 1-21 from: "+ADOBE_CATS.map(c=>c[0]+"="+c[1]).join("; ")+".\n"+
+  "- shutterstockCategories: 1-2 exact names from: "+SS_CATS.join(", ")+".\n"+
+  "- editorial: true ONLY for genuine documentary/news content; matureContent: true ONLY if truly adult content; illustration: true for vector/illustration/render assets.\n"+
+  "- If you cannot see the image, base metadata only on the provided context and set confidence to \"low\".\n"+
+  "Asset context:\n"+ctx.join("\n");
+}
+function parseAiJson(text){
+  let t=String(text||"").trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+  const start=t.indexOf("{"),end=t.lastIndexOf("}");
+  if(start<0||end<0)throw new Error("Respons AI tidak berisi JSON metadata.");
+  return JSON.parse(t.slice(start,end+1));
+}
+function messageText(data){
+  const m=data&&data.choices&&data.choices[0]&&data.choices[0].message;
+  if(!m)return "";
+  let c=m.content;
+  if(Array.isArray(c))c=c.map(p=>typeof p==="string"?p:((p&&p.text)||"")).join("");
+  return typeof c==="string"?c:"";
+}
+async function generateAI(a,signal){
+  const {image,note}=await visionPayload(a);
+  const content=[{type:"text",text:aiPrompt(a,note)}];
+  if(image)content.push({type:"image_url",image_url:{url:image}});
+  /* Model reasoning menghabiskan token untuk berpikir sebelum menjawab,
+     jadi batas lama 1500 bisa menghasilkan jawaban kosong. */
+  let maxTokens=Math.max(3000,Number(settings.tokens)||0);
+  let jsonMode=true,text="";
+  for(let round=0;round<3;round++){
+    const body={model:settings.model,temperature:Number(settings.temp),max_tokens:maxTokens,
+      messages:[{role:"user",content}]};
+    if(jsonMode)body.response_format={type:"json_object"};
+    let data;
+    try{
+      data=await apiRequest("/chat/completions",
+        {method:"POST",body:JSON.stringify(body),signal},{timeout:90000,retries:2});
+    }catch(e){
+      /* FreeModel menolak validasi dengan 422 (bukan hanya 400). Bila JSON mode
+         yang ditolak, ulangi sekali tanpa response_format; error vision tetap
+         ditampilkan apa adanya agar pengguna mengganti model. */
+      const blob=((e.code||"")+" "+(e.serverMessage||"")).toLowerCase();
+      if(jsonMode&&(e.status===400||e.status===422)&&!/unsupported|vision|multimodal/.test(blob)){
+        jsonMode=false;continue;
+      }
+      throw e;
+    }
+    text=messageText(data);
+    if(text.trim())break;
+    maxTokens*=2; /* jawaban kosong: token habis untuk reasoning */
+  }
+  if(!text.trim())throw new Error("Model menjawab kosong. Coba lagi atau ganti model.");
+  const j=parseAiJson(text);
+  applyMeta(a,j);
+  a.source="ai";
+  a.lowConfidence=(j.confidence==="low")||(a.ext==="eps"&&!image);
+}
+function applyMeta(a,j){
+  const m=a.meta;
+  m.title=String(j.title||"").replace(/,/g,"").trim().slice(0,70);
+  m.description=String(j.description||"").trim();
+  m.keywords=dedupeKw(Array.isArray(j.keywords)?j.keywords:String(j.keywords||"").split(",")).slice(0,50);
+  const cat=Number(j.adobeCategory);m.adobeCategory=ADOBE_CATS.some(c=>c[0]===cat)?cat:8;
+  const ss=(Array.isArray(j.shutterstockCategories)?j.shutterstockCategories:[j.shutterstockCategories])
+    .filter(c=>SS_CATS.includes(c)).slice(0,2);
+  m.ssCategories=[ss[0]||"Objects",ss[1]||""];
+  m.editorial=j.editorial===true;m.mature=j.matureContent===true;
+  m.illustration=typeof j.illustration==="boolean"?j.illustration:["svg","eps"].includes(a.ext);
+  if(!m.description&&m.title)m.description=m.title+".";
+  if(!m.title&&m.description)m.title=m.description.replace(/,/g,"").slice(0,70);
+}
+function generateLocal(a){
+  const words=baseOf(a.origName).toLowerCase().replace(/[_-]+/g," ").replace(/[^a-z0-9 ]/g," ")
+    .split(/\s+/).filter(w=>w.length>2&&!/^\d+$/.test(w));
+  const svgWords=a.svgSummary?[...a.svgSummary.titles,...a.svgSummary.texts].join(" ").toLowerCase()
+    .replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(w=>w.length>2):[];
+  const subject=[...new Set([...words,...svgWords])].slice(0,6);
+  const kind=a.ext==="svg"||a.ext==="eps"?"vector illustration":a.ext==="png"?"graphic design":"photo";
+  const titleWords=(subject.length?subject:["stock","asset"]).join(" ");
+  const title=(titleWords+" "+kind).replace(/\b\w/g,c=>c.toUpperCase()).slice(0,70);
+  const kw=dedupeKw([...subject,kind.split(" ")[0],"design","graphic","icon","symbol","concept",
+    "isolated","background","element","modern","minimalist","flat","creative","digital","artwork"]);
+  applyMeta(a,{title,description:title+" for commercial design projects and presentations.",
+    keywords:kw,adobeCategory:8,shutterstockCategories:["Objects","Arts"],
+    editorial:false,mature:false,illustration:["svg","eps"].includes(a.ext),confidence:"low"});
+  a.source="local";a.lowConfidence=false;
+}
+
+/* ================= Batch: generate + Stop ================= */
+const batch={running:false,cancelled:false,queue:[],total:0,done:0,controllers:new Set(),inflight:new Set()};
+const exporting={running:false,total:0,done:0};
+function renderProgress(){
+  const row=$("#progressRow");
+  const active=exporting.running?exporting:batch;
+  row.classList.toggle("show",exporting.running||batch.running||batch.total>0);
+  const pct=active.total?Math.round(active.done/active.total*100):0;
+  $("#progressFill").style.width=pct+"%";
+  $("#progressTxt").textContent=active.done+"/"+active.total+" · "+pct+"%";
+}
+async function processOne(a){
+  a.status="processing";a.error="";render();
+  const ctl=new AbortController();batch.controllers.add(ctl);
+  try{
+    /* Pengulangan error sementara (jaringan putus, 429, 5xx) ada di apiRequest. */
+    if(settings.localMode)generateLocal(a);else await generateAI(a,ctl.signal);
+    a.status="done";a.error="";refreshNames();await persistAsset(a);
+  }catch(e){
+    if(batch.cancelled||e.name==="AbortError"){a.status=hasMeta(a)?"done":"pending";}
+    else{a.status="failed";a.error=e.message;}
+    await persistAsset(a).catch(()=>{});
+  }finally{batch.controllers.delete(ctl);}
+}
+async function runBatch(list){
+  if(batch.running)return;
+  const todo=list.filter(a=>!batch.inflight.has(a.id));
+  if(!todo.length)return;
+  if(!settings.localMode&&!getKey()){
+    fillCfg();openSheet("#settingsSheet");
+    const s=$("#cfgStatus");s.className="status-line err";s.textContent="Isi API key dulu, lalu tekan Test.";
+    return;
+  }
+  batch.running=true;batch.cancelled=false;
+  batch.queue=[...todo];batch.total=todo.length;batch.done=0;
+  render();
+  const worker=async()=>{
+    while(true){
+      if(batch.cancelled)return;
+      const a=batch.queue.shift();if(!a)return;
+      if(batch.inflight.has(a.id))continue;
+      batch.inflight.add(a.id);
+      await processOne(a);
+      batch.inflight.delete(a.id);batch.done++;render();
+    }
+  };
+  const n=Math.max(1,Math.min(4,Number(settings.concurrency)||2));
+  await Promise.all(Array.from({length:n},worker));
+  const wasCancelled=batch.cancelled;
+  batch.running=false;batch.cancelled=false;
+  render();
+  const failed=todo.filter(a=>a.status==="failed");
+  if(wasCancelled)toast("Dibatalkan");
+  else if(failed.length)toast("✕ "+(failed[0].error||"Gagal")+
+    (failed.length>1?" ("+failed.length+" aset gagal)":""),6500);
+  else toast("Metadata selesai ✓");
+}
+function stopBatch(){
+  if(!batch.running)return;
+  batch.cancelled=true;batch.queue=[];
+  batch.controllers.forEach(c=>c.abort());
+}
+
+/* ================= CSV & ZIP ================= */
+const csvCell=v=>{const s=String(v??"");return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const csvRows=rows=>rows.map(r=>r.map(csvCell).join(",")).join("\r\n")+"\r\n";
+/* names (opsional): Map id → nama file hasil export, agar CSV di dalam ZIP
+   selalu sama persis dengan nama aset di ZIP, termasuk ekstensinya. */
+const csvName=(a,names)=>(names&&names.get(a.id))||a.finalName;
+function adobeRows(list,names){return[["Filename","Title","Keywords","Category","Releases"],
+  ...list.map(a=>[csvName(a,names),a.meta.title.replace(/,/g,"").slice(0,70),
+    a.meta.keywords.slice(0,49).join(", "),a.meta.adobeCategory,a.meta.releases||""])];}
+function ssRows(list,names){return[["Filename","Description","Keywords","Categories","Illustration","Mature Content","Editorial"],
+  ...list.map(a=>[csvName(a,names),a.meta.description,a.meta.keywords.slice(0,50).join(", "),
+    a.meta.ssCategories.filter(Boolean).join(", "),
+    a.meta.illustration?"Yes":"No",a.meta.mature?"Yes":"No",a.meta.editorial?"Yes":"No"])];}
+const exportList=()=>{refreshNames();return assets.filter(hasMeta);};
+function exportCsv(kind){
+  const list=exportList();
+  if(!list.length){toast("Generate metadata dulu");return;}
+  if(kind==="adobe"||kind==="both")download(new Blob(["\ufeff"+csvRows(adobeRows(list))],{type:"text/csv;charset=utf-8"}),"adobe-stock.csv");
+  if(kind==="ss"||kind==="both")setTimeout(()=>download(new Blob(["\ufeff"+csvRows(ssRows(list))],{type:"text/csv;charset=utf-8"}),"shutterstock.csv"),kind==="both"?450:0);
+  toast("CSV diunduh");
+}
+const CRC_TABLE=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(bytes){let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=CRC_TABLE[(c^bytes[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+async function makeZip(entries){
+  const enc=new TextEncoder(),parts=[],central=[];let offset=0;
+  const now=new Date(),dosTime=((now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1))&0xFFFF,
+    dosDate=(((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate())&0xFFFF;
+  for(const e of entries){
+    const data=new Uint8Array(await e.blob.arrayBuffer()),name=enc.encode(e.name),crc=crc32(data);
+    const head=new DataView(new ArrayBuffer(30));
+    head.setUint32(0,0x04034b50,true);head.setUint16(4,20,true);head.setUint16(6,0x0800,true);
+    head.setUint16(8,0,true);head.setUint16(10,dosTime,true);head.setUint16(12,dosDate,true);
+    head.setUint32(14,crc,true);head.setUint32(18,data.length,true);head.setUint32(22,data.length,true);
+    head.setUint16(26,name.length,true);head.setUint16(28,0,true);
+    parts.push(new Uint8Array(head.buffer),name,data);
+    const cen=new DataView(new ArrayBuffer(46));
+    cen.setUint32(0,0x02014b50,true);cen.setUint16(4,20,true);cen.setUint16(6,20,true);
+    cen.setUint16(8,0x0800,true);cen.setUint16(10,0,true);cen.setUint16(12,dosTime,true);cen.setUint16(14,dosDate,true);
+    cen.setUint32(16,crc,true);cen.setUint32(20,data.length,true);cen.setUint32(24,data.length,true);
+    cen.setUint16(28,name.length,true);cen.setUint32(42,offset,true);
+    central.push(new Uint8Array(cen.buffer),name);
+    offset+=30+name.length+data.length;
+  }
+  const cenSize=central.reduce((s,p)=>s+p.length,0);
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true);
+  end.setUint32(12,cenSize,true);end.setUint32(16,offset,true);
+  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:"application/zip"});
+}
+/* ================= Konversi format export =================
+   Semua konversi nyata di browser, tanpa server:
+   - Format sama / Asli: byte asli disalin apa adanya.
+   - PNG/JPG: SVG dirasterisasi lewat canvas (sisi panjang 3000 px, atau
+     ukuran asli SVG bila lebih besar, maks 5000 px); PNG transparan, JPG
+     latar putih kualitas 0,92. Raster di-encode ulang pada ukuran aslinya.
+   - SVG: raster (atau preview EPS) dibungkus SVG dengan gambar tertanam.
+   - EPS: EPS valid (PostScript Level 2, %%BoundingBox, JPEG DCTDecode)
+     dari hasil rasterisasi — bukan path vektor yang bisa diedit.
+   - EPS tanpa preview tertanam/pendamping tidak bisa dirender browser,
+     jadi aset itu tetap .eps asli di ZIP, tidak dibuatkan file palsu. */
+function blobToBase64(blob){return new Promise((res,rej)=>{const r=new FileReader();
+  r.onload=()=>res(String(r.result).split(",")[1]||"");
+  r.onerror=()=>rej(new Error("File tidak bisa dibaca."));r.readAsDataURL(blob);});}
+function canvasBlob(canvas,type,quality){return new Promise((res,rej)=>
+  canvas.toBlob(b=>b?res(b):rej(new Error("Konversi gagal.")),type,quality));}
+async function imageFromBlob(blob){
+  const url=URL.createObjectURL(blob);
+  try{return{img:await loadImage(url),url};}
+  catch(e){URL.revokeObjectURL(url);throw e;}
+}
+function svgLength(v){
+  const m=String(v||"").trim().match(/^([\d.]+)\s*(px|pt|mm|cm|in)?$/i);
+  if(!m)return 0;
+  const f={px:1,pt:96/72,mm:96/25.4,cm:96/2.54,in:96}[(m[2]||"px").toLowerCase()]||1;
+  return parseFloat(m[1])*f||0;
+}
+async function svgCanvas(blob,whiteBg){
+  const text=await blob.text();
+  const doc=new DOMParser().parseFromString(text,"image/svg+xml");
+  const root=doc.documentElement;
+  let drawBlob=blob,w=0,h=0;
+  if(root&&root.localName==="svg"){
+    const vb=(root.getAttribute("viewBox")||"").trim().split(/[\s,]+/).map(Number);
+    const vbW=vb.length===4&&vb[2]>0?vb[2]:0, vbH=vb.length===4&&vb[3]>0?vb[3]:0;
+    w=svgLength(root.getAttribute("width"));h=svgLength(root.getAttribute("height"));
+    if((!w||!h)&&vbW&&vbH){
+      if(w&&!h)h=w*vbH/vbW; else if(h&&!w)w=h*vbW/vbH; else{w=vbW;h=vbH;}
+    }
+    if(!w||!h){w=w||1000;h=h||1000;}
+    const long=Math.max(w,h);
+    const scale=Math.min(5000,Math.max(3000,long))/long;
+    w=Math.max(1,Math.round(w*scale));h=Math.max(1,Math.round(h*scale));
+    /* Ukuran eksplisit supaya browser merasterisasi tajam di ukuran tujuan,
+       termasuk SVG yang hanya punya viewBox. */
+    if(!vbW)root.setAttribute("viewBox","0 0 "+(w/scale)+" "+(h/scale));
+    root.setAttribute("width",w);root.setAttribute("height",h);
+    drawBlob=new Blob([new XMLSerializer().serializeToString(doc)],
+      {type:"image/svg+xml;charset=utf-8"});
+  }
+  const{img,url}=await imageFromBlob(drawBlob);
+  try{
+    if(!w||!h){w=img.naturalWidth||3000;h=img.naturalHeight||3000;}
+    const c=document.createElement("canvas");c.width=w;c.height=h;
+    const ctx=c.getContext("2d");
+    if(whiteBg){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,w,h);}
+    ctx.drawImage(img,0,0,w,h);
+    return c;
+  }finally{URL.revokeObjectURL(url);}
+}
+async function rasterCanvas(blob,whiteBg){
+  const{img,url}=await imageFromBlob(blob);
+  try{
+    const w=img.naturalWidth,h=img.naturalHeight;
+    if(!w||!h)throw new Error("Gambar tidak bisa dibaca.");
+    const c=document.createElement("canvas");c.width=w;c.height=h;
+    const ctx=c.getContext("2d");
+    if(whiteBg){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,w,h);}
+    ctx.drawImage(img,0,0,w,h);
+    return c;
+  }finally{URL.revokeObjectURL(url);}
+}
+async function imageMime(blob){
+  if(/^image\/(png|jpeg)$/.test(blob.type||""))return blob.type;
+  const b=new Uint8Array(await blob.slice(0,8).arrayBuffer());
+  if(b[0]===0x89&&b[1]===0x50)return "image/png";
+  return "image/jpeg";
+}
+async function rasterToSvg(blob){
+  const{img,url}=await imageFromBlob(blob);
+  const w=img.naturalWidth,h=img.naturalHeight;
+  URL.revokeObjectURL(url);
+  if(!w||!h)throw new Error("Gambar tidak bisa dibaca.");
+  const mime=await imageMime(blob), b64=await blobToBase64(blob);
+  const svg='<?xml version="1.0" encoding="UTF-8"?>\n'+
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '+
+    'width="'+w+'" height="'+h+'" viewBox="0 0 '+w+" "+h+'">\n'+
+    '<image width="'+w+'" height="'+h+'" xlink:href="data:'+mime+";base64,"+b64+'"/>\n</svg>\n';
+  return new Blob([svg],{type:"image/svg+xml;charset=utf-8"});
+}
+function ascii85(bytes){
+  const parts=[];
+  for(let i=0;i<bytes.length;i+=4){
+    const n=Math.min(4,bytes.length-i);
+    let v=0;for(let k=0;k<4;k++)v=v*256+(k<n?bytes[i+k]:0);
+    if(n===4&&v===0){parts.push("z");continue;}
+    const chars=["","","","",""];
+    for(let k=4;k>=0;k--){chars[k]=String.fromCharCode(33+(v%85));v=Math.floor(v/85);}
+    parts.push(chars.join("").slice(0,n+1));
+  }
+  return parts.join("").replace(/(.{75})/g,"$1\n");
+}
+async function jpegToEps(jpeg,w,h,title){
+  const bytes=new Uint8Array(await jpeg.arrayBuffer());
+  const safe=String(title||"Asset").replace(/[^\x20-\x7E]/g,"").replace(/[()\\]/g," ")
+    .trim().slice(0,80)||"Asset";
+  const eps=[
+    "%!PS-Adobe-3.0 EPSF-3.0",
+    "%%Creator: Microstock Metadata Studio",
+    "%%Title: "+safe,
+    "%%BoundingBox: 0 0 "+w+" "+h,
+    "%%HiResBoundingBox: 0 0 "+w+" "+h,
+    "%%LanguageLevel: 2",
+    "%%EndComments",
+    "%%BeginProlog",
+    "%%EndProlog",
+    "%%Page: 1 1",
+    "gsave",
+    "/DeviceRGB setcolorspace",
+    w+" "+h+" scale",
+    "<<",
+    "  /ImageType 1",
+    "  /Width "+w,
+    "  /Height "+h,
+    "  /BitsPerComponent 8",
+    "  /Decode [0 1 0 1 0 1]",
+    "  /ImageMatrix ["+w+" 0 0 -"+h+" 0 "+h+"]",
+    "  /DataSource currentfile /ASCII85Decode filter /DCTDecode filter",
+    ">> image",
+    ascii85(bytes),
+    "~>",
+    "grestore",
+    "showpage",
+    "%%Trailer",
+    "%%EOF",""
+  ].join("\n");
+  return new Blob([eps],{type:"application/postscript"});
+}
+async function convertAsset(a,format){
+  const blob=await assetBlob(a);
+  if(!blob)return null;
+  if(format==="original"||format===a.ext)return{blob,ext:a.ext};
+  let preview=null;
+  if(a.ext==="eps"){
+    preview=await companionBlobOf(a);
+    if(!preview)return{blob,ext:"eps",keptEps:true};
+  }
+  const source=preview||blob;
+  if(format==="png"||format==="jpg"){
+    const canvas=a.ext==="svg"?await svgCanvas(blob,format==="jpg")
+      :await rasterCanvas(source,format==="jpg");
+    return{blob:await canvasBlob(canvas,format==="png"?"image/png":"image/jpeg",0.92),ext:format};
+  }
+  if(format==="svg")return{blob:await rasterToSvg(source),ext:"svg"};
+  if(format==="eps"){
+    const canvas=a.ext==="svg"?await svgCanvas(blob,true):await rasterCanvas(source,true);
+    const jpeg=await canvasBlob(canvas,"image/jpeg",0.92);
+    return{blob:await jpegToEps(jpeg,canvas.width,canvas.height,a.meta.title),ext:"eps"};
+  }
+  return{blob,ext:a.ext};
+}
+function exportedName(a,ext,used){
+  const suffix="."+ext, maxBase=30-suffix.length;
+  let base=baseOf(a.finalName)||"asset";
+  if(base.length>maxBase){base=base.slice(0,maxBase);
+    const cut=base.lastIndexOf("-");if(cut>8)base=base.slice(0,cut);}
+  base=base.replace(/-+$/,"")||"asset";
+  let name=base+suffix,n=2;
+  while(used.has(name.toLowerCase())){const suf="-"+n++;
+    name=base.slice(0,maxBase-suf.length).replace(/-+$/,"")+suf+suffix;}
+  used.add(name.toLowerCase());
+  return name;
+}
+async function exportZip(format){
+  format=format||"original";
+  if(exporting.running)return;
+  const list=exportList();
+  if(!list.length){toast("Generate metadata dulu");return;}
+  exporting.running=true;exporting.total=list.length;exporting.done=0;
+  render();
+  const results=[];let keptEps=0,keptOriginal=0;
+  try{
+    for(const a of list){
+      let r=null;
+      try{r=await convertAsset(a,format);}
+      catch(e){
+        /* Konversi gagal: aset asli yang masuk ZIP, bukan file rusak. */
+        const blob=await assetBlob(a).catch(()=>null);
+        if(blob)r={blob,ext:a.ext,keptOriginal:true};
+      }
+      if(r){results.push({a,blob:r.blob,ext:r.ext});
+        if(r.keptEps)keptEps++;if(r.keptOriginal)keptOriginal++;}
+      exporting.done++;renderProgress();
+      await sleep(0); /* beri browser kesempatan menggambar progress */
+    }
+    if(!results.length){toast("File aset tidak ada di perangkat ini");return;}
+    const used=new Set(["adobe-stock.csv","shutterstock.csv"]), names=new Map();
+    const entries=results.map(r=>{
+      const name=exportedName(r.a,r.ext,used);
+      names.set(r.a.id,name);
+      return{name,blob:r.blob};
+    });
+    const csvList=results.map(r=>r.a);
+    entries.push({name:"adobe-stock.csv",blob:new Blob(["\ufeff"+csvRows(adobeRows(csvList,names))],{type:"text/csv;charset=utf-8"})});
+    entries.push({name:"shutterstock.csv",blob:new Blob(["\ufeff"+csvRows(ssRows(csvList,names))],{type:"text/csv;charset=utf-8"})});
+    download(await makeZip(entries),
+      format==="original"?"microstock-metadata.zip":"microstock-"+format+".zip");
+    const notes=[];
+    if(keptEps)notes.push(keptEps+" aset tetap EPS (tanpa preview)");
+    if(keptOriginal)notes.push(keptOriginal+" aset tetap format asli");
+    toast("ZIP diunduh · "+results.length+" aset"+(notes.length?" · "+notes.join(" · "):""),
+      notes.length?6000:3000);
+  }finally{
+    exporting.running=false;render();
+  }
+}
+
+/* ================= Render ================= */
+function render(){
+  refreshNames();
+  const area=$("#assetArea");
+  const doneCount=assets.filter(hasMeta).length;
+  $("#toolbar").hidden=!assets.length;
+  $("#count").innerHTML="<b>"+assets.length+"</b> aset"+(doneCount?" · <b>"+doneCount+"</b> metadata":"");
+  $("#btnGrid").classList.toggle("active",viewMode==="grid");
+  $("#btnList").classList.toggle("active",viewMode==="list");
+
+  if(!assets.length){
+    area.innerHTML='<div class="empty">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M3 17l5-4 4 3 3.5-2.5L21 17"/></svg>'+
+      "<div>Belum ada aset</div><p>SVG · EPS · JPG · PNG</p></div>";
+  }else{
+    area.innerHTML='<div class="assets '+viewMode+'">'+assets.map(a=>{
+      const name=hasMeta(a)?a.finalName:a.origName;
+      const sub=(hasMeta(a)&&a.finalName!==a.origName)
+        ? a.origName+" · "+a.ext.toUpperCase()+" · "+fmtSize(a.size)
+        : a.ext.toUpperCase()+" · "+fmtSize(a.size);
+      return '<div class="item" data-open="'+a.id+'" role="button" tabindex="0" aria-label="'+esc(name)+'">'+
+        '<button class="del" data-del="'+a.id+'" aria-label="Hapus '+esc(a.origName)+'">×</button>'+
+        '<div class="thumb-wrap">'+thumbHTML(a)+"</div>"+
+        '<div class="item-body"><div class="item-text"><div class="fname">'+esc(name)+"</div>"+
+        '<div class="fmeta">'+esc(sub)+"</div></div>"+
+        chipHTML(a)+"</div></div>";
+    }).join("")+"</div>";
+  }
+
+  const gen=$("#btnGenerate");
+  const pending=assets.filter(a=>!hasMeta(a));
+  gen.disabled=exporting.running||(!assets.length&&!batch.running);
+  gen.classList.toggle("stop",batch.running);
+  $("#genLabel").textContent=batch.running?"Stop"
+    :!assets.length?"Generate Metadata"
+    :pending.length?"Generate Metadata ("+pending.length+")"
+    :"Generate Ulang ("+assets.length+")";
+  $("#btnExportAsset").disabled=!assets.length||batch.running||exporting.running;
+  $("#btnExportMeta").disabled=!assets.length||batch.running||exporting.running;
+  renderProgress();
+  /* Sheet layer mengelola tampilannya sendiri; render grid tidak boleh menimpanya. */
+  if(previewId&&$("#previewSheet").classList.contains("open")&&!layerState)renderPreview();
+}
+
+/* ================= Sheets ================= */
+function openSheet(sel){$(sel).classList.add("open");}
+function closeSheets(){
+  $$(".sheet-bg").forEach(s=>s.classList.remove("open"));previewId=null;
+  if(typeof closeLayer==="function")closeLayer();
+}
+$$(".sheet-bg").forEach(bg=>{
+  bg.addEventListener("click",e=>{if(e.target===bg)closeSheets();});
+});
+$$("[data-close]").forEach(b=>b.onclick=closeSheets);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheets();});
+
+/* Wireframe hanya tampilan: outline tipis di atas preview, tidak pernah
+   ikut tersimpan/terexport. SVG = klon semua objek daun fill:none stroke
+   tipis; PNG/JPG/EPS-berpreview = deteksi tepi Sobel di canvas. */
+async function applyPreviewWire(a){
+  const token=++previewWireToken;
+  const wrap=$("#pvImgWrap"),overlay=$("#pvWire"),btn=$("#pvWireBtn");
+  if(!wrap||!overlay||!btn)return;
+  btn.classList.toggle("active",previewWire);
+  btn.textContent=previewWire?"Wireframe · Aktif":"Wireframe";
+  wrap.classList.toggle("wire-on",previewWire);
+  if(!previewWire){overlay.innerHTML="";return;}
+  const alive=()=>token===previewWireToken&&previewId===a.id;
+  try{
+    const cacheKey=a.id+"|"+(a.previewUrl||"")+"|"+a.size;
+    if(a.ext==="svg"){
+      let html=wireCache.get(cacheKey);
+      if(!html){
+        const blob=await assetBlob(a);
+        if(!blob)throw new Error("File tidak ada di perangkat ini.");
+        html=wireframeSvgString(parseSvgText(await blob.text()),null);
+        wireCache.set(cacheKey,html);
+      }
+      if(!alive())return;
+      overlay.innerHTML=html;
+    }else if(a.previewUrl){
+      let canvas=wireCache.get(cacheKey);
+      if(!canvas){
+        canvas=await rasterWireCanvas(a.previewUrl);
+        wireCache.set(cacheKey,canvas);
+      }
+      if(!alive())return;
+      overlay.innerHTML="";overlay.appendChild(canvas);
+    }else{
+      previewWire=false;
+      btn.classList.remove("active");btn.textContent="Wireframe";
+      wrap.classList.remove("wire-on");
+      toast("Wireframe EPS butuh preview pendamping (JPG/PNG)");
+    }
+  }catch(e){
+    if(!alive())return;
+    previewWire=false;
+    btn.classList.remove("active");btn.textContent="Wireframe";
+    wrap.classList.remove("wire-on");overlay.innerHTML="";
+    toast("Wireframe gagal: "+e.message,4500);
+  }
+}
+function renderPreview(){
+  const a=assets.find(x=>x.id===previewId);if(!a)return;
+  $("#previewBody").innerHTML=
+    '<div class="preview-img" id="pvImgWrap"><div class="preview-stage" id="pvStage">'+thumbHTML(a)+
+      '<div class="wire-overlay" id="pvWire"></div>'+
+      '<button class="wire-btn" id="pvWireBtn" aria-label="Wireframe outline aset">Wireframe</button></div></div>'+
+    '<div class="preview-name">'+esc(hasMeta(a)?a.finalName:a.origName)+"</div>"+
+    '<div class="preview-sub">'+(hasMeta(a)&&a.finalName!==a.origName?"Asli: "+esc(a.origName)+"<br>":"")+
+      esc(a.ext.toUpperCase())+" · "+fmtSize(a.size)+(a.layerEdited?" · lapisan diedit":"")+(a.error?"<br>"+esc(a.error):"")+"</div>"+
+    '<div class="preview-chips">'+chipHTML(a)+"</div>"+
+    '<button class="menu-btn" id="pvLayer"'+(a.status==="processing"?" disabled":"")+'>'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>'+
+      '<span>Layer<small>'+(a.ext==="svg"?"Urutan timpa · hapus lapisan":"Hanya untuk SVG")+"</small></span></button>"+
+    '<button class="menu-btn" id="pvDownload">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4"/><path d="M4 19h16"/></svg>Download</button>'+
+    '<button class="menu-btn" id="pvGen">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/></svg>'+
+      (hasMeta(a)?"Generate ulang":"Generate metadata")+"</button>"+
+    (a.ext==="eps"&&!a.hasCompanion
+      ?'<button class="menu-btn" id="pvCompanion">'+
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Preview pendamping (JPG/PNG)</button>'
+      :"")+
+    '<button class="menu-btn danger" id="pvDelete">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg>Hapus</button>';
+  $("#pvLayer").onclick=()=>openLayer(a);
+  $("#pvWireBtn").onclick=()=>{
+    if(!previewWire&&a.ext==="eps"&&!a.previewUrl){
+      toast("Wireframe EPS butuh preview pendamping (JPG/PNG)");return;}
+    previewWire=!previewWire;applyPreviewWire(a);
+  };
+  applyPreviewWire(a);
+  $("#pvDownload").onclick=async()=>{
+    const blob=await assetBlob(a);
+    if(!blob){toast("File tidak ada di perangkat ini");return;}
+    download(blob,hasMeta(a)?a.finalName:a.origName);
+  };
+  $("#pvGen").onclick=()=>{closeSheets();runBatch([a]);};
+  const comp=$("#pvCompanion");
+  if(comp)comp.onclick=()=>{companionTarget=a.id;$("#companionInput").click();};
+  $("#pvDelete").onclick=()=>{closeSheets();deleteAsset(a);};
+}
+async function deleteAsset(a){
+  if(a.previewUrl)URL.revokeObjectURL(a.previewUrl);
+  assets=assets.filter(x=>x!==a);
+  await idb.del(a.id).catch(()=>{});
+  render();toast("Dihapus");
+}
+
+/* ================= Layer: ungroup -> urutan timpa (overlap) =================
+   Semua objek DI-UNGROUP dulu: grup pembungkus (mis. grup background +
+   grup objek, atau grup per ikon) BUKAN lapisan dan batas grup diabaikan.
+   Objek daun visual dikumpulkan urut dokumen, bbox-nya diukur di
+   koordinat root (transform bersarang ikut), lalu lapisan ditentukan
+   dari tumpukan: lapisan objek = 1 + lapisan tertinggi objek sebelumnya
+   yang bbox-nya bertumpuk dengannya; yang tidak bertumpuk dengan siapa
+   pun = Lapisan 1. Jadi background = Lapisan 1, badan ikon yang menimpa
+   background = Lapisan 2, detail di atas badan ikon = Lapisan 3, walau
+   file hanya punya 2 grup pembungkus. Objek seposisi tumpukan yang sama
+   (mis. 16 background icon set yang tidak saling bertumpuk) tetap
+   dihitung 1 lapisan. Baris daftar = lapisan saja, ditampilkan lapisan
+   atas dulu; Lapisan 1 = paling bawah. Mata/centang/hapus bekerja ke
+   node asli di pohon file (struktur grup asli dipertahankan saat
+   simpan, grup kosong dibuang). Defs/metadata/style tidak didaftarkan
+   tetapi tetap di file; script & event handler dibuang saat simpan.
+   Simpan menulis SVG hasil edit ke blob aset di IndexedDB, jadi
+   thumbnail, generate metadata, dan semua format export memakai versi
+   teredit. Blob asli sebelum edit pertama disimpan sebagai backupBlob. */
+const LAYER_SKIP=new Set(["defs","metadata","title","desc","style","script","namedview",
+  "symbol","marker","pattern","clippath","mask","filter","lineargradient","radialgradient",
+  "color-profile","font","missing-glyph","foreignobject"]);
+const LAYER_GROUP=new Set(["g","a","switch"]);
+const LAYER_SHAPE=new Set(["path","circle","rect","ellipse","line","polyline","polygon","text","use","image"]);
+const layerTag=el=>(el.localName||"").toLowerCase();
+function layerKids(el){return [...el.children].filter(c=>!LAYER_SKIP.has(layerTag(c)));}
+function layerHiddenSelf(el){
+  return el.style&&el.style.display==="none"||el.getAttribute("display")==="none"||
+    el.getAttribute("visibility")==="hidden"||(el.style&&el.style.visibility==="hidden");
+}
+function layerSetHidden(el,hide){
+  if(hide){el.style.display="none";}
+  else{
+    if(el.style)el.style.display="";
+    if(el.getAttribute("display")==="none")el.removeAttribute("display");
+    if(el.getAttribute("visibility")==="hidden")el.removeAttribute("visibility");
+    if(el.style&&el.style.visibility==="hidden")el.style.visibility="";
+    if(el.getAttribute("style")==="")el.removeAttribute("style");
+  }
+}
+function sanitizeSvgDoc(doc){
+  doc.querySelectorAll("script,foreignObject").forEach(e=>e.remove());
+  doc.querySelectorAll("*").forEach(el=>{
+    [...el.attributes].forEach(at=>{
+      const n=at.name.toLowerCase();
+      if(n.startsWith("on")||((n==="href"||n==="xlink:href")&&/^\s*javascript:/i.test(at.value)))
+        el.removeAttribute(at.name);
+    });
+  });
+}
+function parseSvgText(text){
+  const doc=new DOMParser().parseFromString(text,"image/svg+xml");
+  if(!doc.documentElement||layerTag(doc.documentElement)!=="svg"||
+     doc.querySelector("parsererror"))throw new Error("SVG tidak bisa dibaca.");
+  sanitizeSvgDoc(doc);
+  if(!doc.documentElement.getAttribute("xmlns"))
+    doc.documentElement.setAttribute("xmlns","http://www.w3.org/2000/svg");
+  return doc;
+}
+function serializeLayerDoc(){
+  /* XMLSerializer ikut menulis deklarasi <?xml?> asli; buang agar simpan
+     tidak menghasilkan deklarasi ganda (SVG rusak). */
+  return new XMLSerializer().serializeToString(layerState.doc)
+    .replace(/^\s*<\?xml[^>]*\?>\s*/,"");
+}
+function serializeDoc(doc){
+  return new XMLSerializer().serializeToString(doc)
+    .replace(/^\s*<\?xml[^>]*\?>\s*/,"");
+}
+/* Ungroup total: kumpulkan objek daun visual urut dokumen, abaikan
+   semua batas grup. Kontainer tak dikenal ditelusuri juga. */
+function collectLeafEntries(doc){
+  const entries=[];
+  const walk=(parent,ancestorHidden)=>{
+    layerKids(parent).forEach(el=>{
+      const tag=layerTag(el),hidden=layerHiddenSelf(el);
+      if(LAYER_SHAPE.has(tag))
+        entries.push({el,tag,order:entries.length,hidden,ancestorHidden});
+      else walk(el,ancestorHidden||hidden);
+    });
+  };
+  walk(doc.documentElement,false);
+  return entries;
+}
+function attrBox(el){
+  const num=(n,d)=>{const v=parseFloat(el.getAttribute(n));return isFinite(v)?v:(d||0);};
+  const tag=layerTag(el);
+  if(tag==="circle"||tag==="ellipse"){
+    const rx=num("rx",num("r")),ry=num("ry",num("r"));
+    if(rx>0&&ry>0)return{x1:num("cx")-rx,y1:num("cy")-ry,x2:num("cx")+rx,y2:num("cy")+ry};
+  }
+  const w=num("width"),h=num("height");
+  if(w>0&&h>0)return{x1:num("x"),y1:num("y"),x2:num("x")+w,y2:num("y")+h};
+  return null;
+}
+/* Ukur bbox tiap objek daun di koordinat root SVG: klon dipasang
+   tersembunyi di DOM, getBBox ditransformasikan dengan matriks layar
+   relatif root (transform bersarang ikut). Objek tersembunyi
+   ditampilkan sesaat di klon saja. Gagal ukur -> bbox atribut ->
+   null (dianggap tidak bertumpuk dengan siapa pun, tidak crash). */
+function measureLeafBoxes(doc,entries){
+  const boxes=new Array(entries.length).fill(null);
+  let host=null;
+  try{
+    host=document.createElement("div");
+    host.style.cssText="position:fixed;left:-10000px;top:0;width:1000px;height:1000px;"+
+      "visibility:hidden;pointer-events:none;overflow:hidden";
+    host.innerHTML=serializeDoc(doc);
+    document.body.appendChild(host);
+    const svg=host.querySelector("svg");
+    if(!svg)throw new Error("tanpa svg");
+    svg.setAttribute("width","1000");svg.setAttribute("height","1000");
+    svg.style.overflow="visible";
+    const copy=collectLeafEntries(svg.ownerDocument===document
+      ? {documentElement:svg} : svg.ownerDocument);
+    /* collectLeafEntries menerima doc; untuk klon HTML bungkus root-nya. */
+    const leaves=copy;
+    if(leaves.length!==entries.length)throw new Error("jumlah objek klon beda");
+    leaves.forEach(e=>{
+      let n=e.el;
+      while(n&&n!==svg){
+        if(n.style)n.style.setProperty("display","inline","important");
+        if(n.style)n.style.setProperty("visibility","visible","important");
+        n=n.parentElement;
+      }
+    });
+    let rootInv=null;
+    try{
+      const m=svg.getScreenCTM();
+      if(m)rootInv=new DOMMatrix([m.a,m.b,m.c,m.d,m.e,m.f]).inverse();
+    }catch(e){}
+    leaves.forEach((e,i)=>{
+      try{
+        const b=e.el.getBBox();
+        let m=null;
+        try{const sm=e.el.getScreenCTM();
+          if(sm&&rootInv)m=rootInv.multiply(new DOMMatrix([sm.a,sm.b,sm.c,sm.d,sm.e,sm.f]));
+        }catch(err){}
+        const pts=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]]
+          .map(([x,y])=>m?{x:m.a*x+m.c*y+m.e,y:m.b*x+m.d*y+m.f}:{x,y});
+        const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);
+        const box={x1:Math.min(...xs),y1:Math.min(...ys),
+                   x2:Math.max(...xs),y2:Math.max(...ys)};
+        if(isFinite(box.x1)&&isFinite(box.y1))boxes[i]=box;
+      }catch(err){boxes[i]=attrBox(entries[i].el);}
+    });
+  }catch(e){
+    entries.forEach((en,i)=>{if(!boxes[i])boxes[i]=attrBox(en.el);});
+  }finally{
+    if(host)host.remove();
+  }
+  return boxes;
+}
+/* Lapisan dari tumpukan bbox (urutan dokumen = urutan gambar):
+   lapisan = 1 + lapisan tertinggi objek sebelumnya yang bertumpuk.
+   Bbox disusutkan 1% per sisi agar tepi yang sekadar bersentuhan tidak
+   memaksa lapisan baru. Indeks grid spasial + daftar "besar" (mis.
+   background selebar kanvas) menjaga ribuan objek tetap cepat. */
+function computeStackLayers(boxes){
+  const n=boxes.length,layers=new Array(n).fill(1);
+  const valid=boxes.filter(Boolean);
+  if(!valid.length)return layers;
+  const minX=Math.min(...valid.map(b=>b.x1)),maxX=Math.max(...valid.map(b=>b.x2));
+  const minY=Math.min(...valid.map(b=>b.y1)),maxY=Math.max(...valid.map(b=>b.y2));
+  const diag=Math.hypot(maxX-minX,maxY-minY)||1;
+  const eps=Math.max(diag*0.0008,1e-6);
+  const shrunk=boxes.map(b=>{
+    if(!b)return null;
+    let{x1,y1,x2,y2}=b;
+    if(x2-x1<eps){const c=(x1+x2)/2;x1=c-eps/2;x2=c+eps/2;}
+    if(y2-y1<eps){const c=(y1+y2)/2;y1=c-eps/2;y2=c+eps/2;}
+    const ix=(x2-x1)*0.01,iy=(y2-y1)*0.01;
+    return{x1:x1+ix,y1:y1+iy,x2:x2-ix,y2:y2-iy};
+  });
+  const cell=Math.max(diag/40,1e-6);
+  const grid=new Map(),big=[];
+  const cellRange=b=>[Math.floor(b.x1/cell),Math.floor(b.y1/cell),
+                       Math.floor(b.x2/cell),Math.floor(b.y2/cell)];
+  const overlaps=(a,b)=>a.x1<b.x2&&b.x1<a.x2&&a.y1<b.y2&&b.y1<a.y2;
+  for(let i=0;i<n;i++){
+    const b=shrunk[i];
+    if(!b)continue;
+    let max=0;
+    const seen=new Set(big);
+    const[cx1,cy1,cx2,cy2]=cellRange(b);
+    if((cx2-cx1+1)*(cy2-cy1+1)<=256){
+      for(let cx=cx1;cx<=cx2;cx++)for(let cy=cy1;cy<=cy2;cy++){
+        const list=grid.get(cx+","+cy);
+        if(list)list.forEach(j=>seen.add(j));
+      }
+    }else{
+      grid.forEach(list=>list.forEach(j=>seen.add(j)));
+    }
+    seen.forEach(j=>{if(overlaps(b,shrunk[j])&&layers[j]>max)max=layers[j];});
+    layers[i]=max+1;
+    if((cx2-cx1+1)*(cy2-cy1+1)>64)big.push(i);
+    else for(let cx=cx1;cx<=cx2;cx++)for(let cy=cy1;cy<=cy2;cy++){
+      const k=cx+","+cy;
+      if(!grid.has(k))grid.set(k,[]);
+      grid.get(k).push(i);
+    }
+  }
+  return layers;
+}
+function buildLayerGroups(){
+  const xml=serializeLayerDoc();
+  if(layerState._gc&&layerState._gc.xml===xml)return layerState._gc.result;
+  const entries=collectLeafEntries(layerState.doc);
+  const boxes=measureLeafBoxes(layerState.doc,entries);
+  const stack=computeStackLayers(boxes);
+  const map=new Map();
+  entries.forEach((e,i)=>{
+    const lv=stack[i];
+    if(!map.has(lv))map.set(lv,{key:"L"+lv,entries:[],els:[]});
+    const g=map.get(lv);g.entries.push(e);g.els.push(e.el);
+  });
+  const groups=[...map.values()]; /* Map terurut lapisan naik dari proses */
+  groups.sort((a,b)=>Number(a.key.slice(1))-Number(b.key.slice(1)));
+  groups.forEach((g,i)=>{
+    g.number=i+1;g.key="L"+g.number;
+    g.position=groups.length===1?"satu-satunya lapisan"
+      :i===0?"paling bawah":i===groups.length-1?"paling atas":"di tengah";
+    g.hiddenAll=g.entries.every(e=>e.hidden||e.ancestorHidden);
+    g.hiddenAny=g.entries.some(e=>e.hidden||e.ancestorHidden);
+  });
+  const result={groups,totalObjects:entries.length};
+  layerState._gc={xml,result};
+  return result;
+}
+/* Wireframe SVG: klon dokumen, semua objek daun jadi outline tipis
+   biru (fill none). Objek terpilih/disorot digambar tebal magenta +
+   tint agar tetap terlihat jelas di atas wireframe. Hanya tampilan. */
+function wireframeSvgString(doc,highlightSet){
+  const clone=doc.cloneNode(true);
+  clone.querySelectorAll("style,script").forEach(e=>e.remove());
+  const orig=collectLeafEntries(doc);
+  const copy=collectLeafEntries(clone);
+  const root=clone.documentElement;
+  if(!root.getAttribute("viewBox")){
+    const w=svgLength(root.getAttribute("width")),h=svgLength(root.getAttribute("height"));
+    if(w&&h)root.setAttribute("viewBox","0 0 "+w+" "+h);
+  }
+  root.setAttribute("width","100%");root.setAttribute("height","100%");
+  root.setAttribute("preserveAspectRatio","xMidYMid meet");
+  root.setAttribute("aria-hidden","true");
+  copy.forEach((e,i)=>{
+    let el=e.el;
+    if(e.hidden||e.ancestorHidden){el.remove();return;}
+    const hl=!!(highlightSet&&orig[i]&&highlightSet.has(orig[i].el));
+    if(e.tag==="image"){
+      const r=clone.createElementNS("http://www.w3.org/2000/svg","rect");
+      ["x","y","width","height","transform"].forEach(at=>{
+        const v=el.getAttribute(at);if(v!==null)r.setAttribute(at,v);});
+      el.replaceWith(r);el=r;
+    }
+    const base=(el.getAttribute("style")||"").replace(/;?\s*$/,"");
+    el.setAttribute("style",(base?base+";":"")+(hl
+      ?"fill:#e600b8!important;fill-opacity:.22!important;stroke:#e600b8!important;"+
+       "stroke-width:2.6!important;stroke-opacity:1!important;"+
+       "vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-dasharray:none!important"
+      :"fill:none!important;fill-opacity:0!important;stroke:#0096ff!important;"+
+       "stroke-width:1.1!important;stroke-opacity:.95!important;"+
+       "vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-dasharray:none!important"));
+  });
+  return serializeDoc(clone);
+}
+/* Wireframe raster (PNG/JPG/preview EPS): deteksi tepi Sobel,
+   garis tipis biru di canvas transparan seukuran gambar. */
+async function rasterWireCanvas(src){
+  const img=await loadImage(src);
+  const maxDim=800;
+  const scale=Math.min(1,maxDim/Math.max(img.naturalWidth||1,img.naturalHeight||1));
+  const w=Math.max(2,Math.round((img.naturalWidth||2)*scale));
+  const h=Math.max(2,Math.round((img.naturalHeight||2)*scale));
+  const srcC=document.createElement("canvas");srcC.width=w;srcC.height=h;
+  const sctx=srcC.getContext("2d",{willReadFrequently:true});
+  sctx.fillStyle="#ffffff";sctx.fillRect(0,0,w,h);
+  sctx.drawImage(img,0,0,w,h);
+  const data=sctx.getImageData(0,0,w,h).data;
+  const gray=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)
+    gray[i]=0.299*data[i*4]+0.587*data[i*4+1]+0.114*data[i*4+2];
+  const mag=new Float32Array(w*h);
+  const sample=[];
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    const gx=-gray[i-w-1]-2*gray[i-1]-gray[i+w-1]
+             +gray[i-w+1]+2*gray[i+1]+gray[i+w+1];
+    const gy=-gray[i-w-1]-2*gray[i-w]-gray[i-w+1]
+             +gray[i+w-1]+2*gray[i+w]+gray[i+w+1];
+    mag[i]=Math.hypot(gx,gy);
+    if((x&3)===0&&(y&3)===0)sample.push(mag[i]);
+  }
+  sample.sort((a,b)=>a-b);
+  const p88=sample.length?sample[Math.floor(sample.length*0.88)]:0;
+  const threshold=Math.min(180,Math.max(45,p88));
+  const out=document.createElement("canvas");out.width=w;out.height=h;
+  const octx=out.getContext("2d");
+  const outData=octx.createImageData(w,h);
+  for(let i=0;i<w*h;i++){
+    if(mag[i]>threshold){
+      outData.data[i*4]=0;outData.data[i*4+1]=150;
+      outData.data[i*4+2]=255;outData.data[i*4+3]=255;
+    }
+  }
+  octx.putImageData(outData,0,0);
+  return out;
+}
+function layerGroupColors(g){
+  const counts=new Map();
+  for(const el of g.els){
+    const c=layerColor(el);
+    if(c)counts.set(c,(counts.get(c)||0)+1);
+  }
+  return[...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>x[0]);
+}
+function layerColor(el){
+  let node=el;
+  while(node&&layerTag(node)!=="svg"){
+    for(const prop of["fill","stroke"]){
+      let v=(node.style&&node.style[prop])||node.getAttribute(prop)||"";
+      v=String(v).trim();
+      if(v&&v!=="none"&&v!=="currentColor"&&!/^url\(/i.test(v)&&
+         /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\)|[a-z]+)$/i.test(v))return v;
+    }
+    node=node.parentElement;
+  }
+  return "";
+}
+/* Preview hidup: sorotan magenta diterapkan sesaat saat serialisasi saja,
+   tidak pernah ikut tersimpan. Objek terpilih + yang diketuk disorot. */
+function refreshLayerPreview(){
+  if(!layerState)return;
+  const root=layerState.doc.documentElement;
+  const targets=new Set();
+  const collect=el=>{
+    if(LAYER_SHAPE.has(layerTag(el)))targets.add(el);
+    el.querySelectorAll&&el.querySelectorAll("*").forEach(d=>{
+      if(LAYER_SHAPE.has(layerTag(d)))targets.add(d);});
+  };
+  layerState.selected.forEach(collect);
+  layerState.highlightEls.forEach(collect);
+  const changes=[];
+  const setTemp=(el,attr,val)=>{
+    changes.push([el,attr,el.getAttribute(attr)]);el.setAttribute(attr,val);};
+  /* Objek tersembunyi yang disorot ditampilkan sesaat agar terlihat. */
+  const showChain=el=>{
+    let n=el;
+    while(n&&layerTag(n)!=="svg"){
+      if(layerHiddenSelf(n)){
+        setTemp(n,"style",((n.getAttribute("style")||"").replace(/display\s*:\s*none;?/gi,"")+
+          ";display:inline").replace(/^;/,""));
+        if(n.getAttribute("display")==="none")setTemp(n,"display","inline");
+        if(n.getAttribute("visibility")==="hidden")setTemp(n,"visibility","visible");
+      }
+      n=n.parentElement;
+    }
+  };
+  layerState.selected.forEach(showChain);
+  layerState.highlightEls.forEach(showChain);
+  const vb=(root.getAttribute("viewBox")||"").trim().split(/[\s,]+/).map(Number);
+  const base=(vb.length===4&&vb[2]>0)?vb[2]:(svgLength(root.getAttribute("width"))||100);
+  /* Sorotan lewat inline style !important: atribut presentasi kalah
+     dari style/class bawaan file, itu sebabnya seleksi dulu tak terlihat.
+     Garis tebal magenta + tint isi agar jelas dengan/tanpa wireframe. */
+  const sw=Math.max(base*0.02,0.5);
+  targets.forEach(el=>{
+    setTemp(el,"style",((el.getAttribute("style")||"").replace(/;?\s*$/,"")+
+      ";fill:#e600b8!important;fill-opacity:.2!important;"+
+      "stroke:#e600b8!important;stroke-width:"+sw+"!important;"+
+      "stroke-opacity:1!important;stroke-dasharray:none!important;"+
+      "paint-order:stroke;stroke-linejoin:round").replace(/^;/,""));
+  });
+  let xml;
+  try{xml=serializeLayerDoc();}
+  finally{
+    for(let i=changes.length-1;i>=0;i--){
+      const[el,attr,old]=changes[i];
+      if(old===null)el.removeAttribute(attr);else el.setAttribute(attr,old);
+    }
+  }
+  const url=URL.createObjectURL(new Blob([xml],{type:"image/svg+xml;charset=utf-8"}));
+  if(layerState.previewUrl)URL.revokeObjectURL(layerState.previewUrl);
+  layerState.previewUrl=url;
+  const img=$("#layerImg");if(img)img.src=url;
+  const wrap=$("#layerPreview"),overlay=$("#layerWire"),btn=$("#layerWireBtn");
+  if(wrap&&overlay&&btn){
+    btn.classList.toggle("active",!!layerState.wireframe);
+    btn.textContent=layerState.wireframe?"Wireframe · Aktif":"Wireframe";
+    wrap.classList.toggle("wire-on",!!layerState.wireframe);
+    if(layerState.wireframe){
+      const hl=new Set([...layerState.selected,...layerState.highlightEls]);
+      overlay.innerHTML=wireframeSvgString(layerState.doc,hl);
+    }else overlay.innerHTML="";
+  }
+}
+function pushLayerHistory(){
+  layerState.history.push(serializeLayerDoc());
+  if(layerState.history.length>40)layerState.history.shift();
+}
+function restoreLayerXml(xml){
+  layerState.doc=parseSvgText(xml);
+  layerState.selected=new Set();
+  layerState.highlightKey=null;
+  layerState.highlightEls=new Set();
+  layerState.showAll=false;
+  renderLayer();
+}
+function renderLayer(){
+  if(!layerState)return;
+  const list=$("#layerList");if(!list)return;
+  const scroll=list.scrollTop;
+  const{groups,totalObjects}=buildLayerGroups();
+  layerState.groups=groups;
+  /* Sorotan mengikuti lapisan yang sama setelah render ulang. */
+  const hl=groups.find(g=>g.key===layerState.highlightKey);
+  layerState.highlightEls=new Set(hl?hl.els:[]);
+  if(!hl)layerState.highlightKey=null;
+  const display=[...groups].reverse(); /* lapisan atas dulu */
+  const cap=400;
+  const shown=layerState.showAll?display:display.slice(0,cap);
+  const eye='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const eyeOff='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l16 16"/><path d="M9.9 6.2A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 3.5M6.1 7.9A16.4 16.4 0 0 0 2.5 12S6 18.5 12 18.5c1.2 0 2.3-.3 3.3-.7"/></svg>';
+  if(!groups.length){
+    list.innerHTML='<div class="layer-empty">Tidak ada objek visual di SVG ini.</div>';
+  }else{
+    list.innerHTML=shown.map(g=>{
+      const idx=groups.indexOf(g);
+      const selectedCount=g.els.filter(el=>layerState.selected.has(el)).length;
+      const allSelected=selectedCount===g.els.length;
+      const colors=layerGroupColors(g);
+      const sub=g.position+" · "+g.els.length+" objek"+
+        (g.hiddenAll?" · tersembunyi":g.hiddenAny?" · sebagian tersembunyi":"");
+      return '<div class="layer-row'+(allSelected?" selected":"")+
+        (layerState.highlightKey===g.key?" highlighted":"")+
+        (g.hiddenAll?" is-hidden":"")+
+        '" data-layer="'+idx+'" role="button" tabindex="0" aria-label="Lapisan '+g.number+", "+esc(sub)+'">'+
+        '<input type="checkbox" data-layer-check="'+idx+'" '+(allSelected?"checked":"")+
+          ' aria-label="Pilih Lapisan '+g.number+'">'+
+        '<span class="layer-badge">'+g.number+"</span>"+
+        '<span class="layer-name"><b>Lapisan '+g.number+"</b><span>"+esc(sub)+"</span></span>"+
+        (colors.length?'<span class="layer-swatches">'+
+          colors.map(c=>'<span class="layer-swatch" style="background:'+esc(c)+'"></span>').join("")+
+          "</span>":"")+
+        '<button class="layer-eye" data-layer-eye="'+idx+'" aria-label="'+
+          (g.hiddenAll?"Tampilkan":"Sembunyikan")+" Lapisan "+g.number+'">'+
+          (g.hiddenAll?eyeOff:eye)+"</button>"+
+        "</div>";
+    }).join("")+
+    (!layerState.showAll&&display.length>cap
+      ?'<button class="layer-more" id="layerMore">Tampilkan semua ('+display.length+" lapisan)</button>"
+      :"");
+  }
+  list.scrollTop=scroll;
+  const meta=$("#layerMeta");
+  if(meta)meta.textContent=groups.length+" lapisan · "+totalObjects+" objek · "+layerState.asset.origName;
+  refreshLayerPreview();
+  updateLayerBar();
+}
+function updateLayerBar(){
+  if(!layerState)return;
+  const n=layerState.selected.size;
+  const dirty=serializeLayerDoc()!==layerState.savedXml;
+  layerState.dirty=dirty;
+  const count=$("#layerCount");
+  if(count)count.innerHTML=n?"<b>"+n+"</b> objek dipilih":"Belum ada yang dipilih";
+  const dirtyEl=$("#layerDirty");
+  if(dirtyEl)dirtyEl.hidden=!dirty;
+  const set=(id,disabled,label)=>{
+    const b=$(id);if(!b)return;b.disabled=!!disabled;if(label)b.textContent=label;};
+  const allHidden=n>0&&[...layerState.selected].every(layerHiddenSelf);
+  set("#layerHideBtn",!n,allHidden?"Tampil":"Sembunyi");
+  set("#layerDelBtn",!n,"Hapus"+(n?" ("+n+")":""));
+  set("#layerClearBtn",!n);
+  set("#layerUndoBtn",!layerState.history.length);
+  set("#layerResetBtn",!dirty);
+  set("#layerSaveBtn",!dirty);
+  const restore=$("#layerRestoreBtn");
+  if(restore)restore.hidden=!layerState.asset.hasBackup;
+}
+function closeLayer(){
+  if(layerState&&layerState.previewUrl)URL.revokeObjectURL(layerState.previewUrl);
+  layerState=null;
+  const sheet=$("#previewSheet .sheet");
+  if(sheet)sheet.classList.remove("layer-open");
+}
+async function openLayer(a){
+  closeLayer();
+  const sheet=$("#previewSheet .sheet");
+  if(a.ext!=="svg"){
+    $("#previewBody").innerHTML=
+      '<div class="layer-head"><button class="layer-back" id="layerBack" aria-label="Kembali">‹</button>'+
+      "<div><b>Layer</b><span>"+esc(a.origName)+"</span></div></div>"+
+      '<div class="layer-empty">Layer hanya untuk SVG.<br>EPS/PNG/JPG tidak punya susunan objek yang bisa dibaca browser.</div>';
+    $("#layerBack").onclick=()=>renderPreview();
+    return;
+  }
+  sheet.classList.add("layer-open");
+  $("#previewBody").innerHTML='<div class="layer-empty">Membaca layer…</div>';
+  try{
+    const blob=await assetBlob(a);
+    if(!blob)throw new Error("File tidak ada di perangkat ini.");
+    const doc=parseSvgText(await blob.text());
+    layerState={asset:a,doc,selected:new Set(),highlightKey:null,highlightEls:new Set(),
+      history:[],groups:[],showAll:false,previewUrl:null,dirty:false,restoreArmed:false,
+      wireframe:layerWire,savedXml:""};
+    layerState.savedXml=serializeLayerDoc();
+    $("#previewBody").innerHTML=
+      '<div class="layer-wrap">'+
+      '<div class="layer-head"><button class="layer-back" id="layerBack" aria-label="Kembali ke preview">‹</button>'+
+        '<div><b>Layer</b><span id="layerMeta"></span></div>'+
+        '<span class="layer-dirty" id="layerDirty" hidden>Belum disimpan</span></div>'+
+      '<div class="layer-preview" id="layerPreview"><img id="layerImg" alt="Preview SVG">'+
+        '<div class="wire-overlay" id="layerWire"></div>'+
+        '<button class="wire-btn" id="layerWireBtn" aria-label="Wireframe outline aset">Wireframe</button></div>'+
+      '<p class="layer-hint">Semua objek di-ungroup, lalu dikelompokkan per urutan timpa: yang tidak bertumpuk = 1 lapisan. Ketuk untuk menyorot, centang untuk memilih.</p>'+
+      '<div class="layer-list" id="layerList"></div>'+
+      '<div class="layer-bar">'+
+        '<p class="layer-count" id="layerCount"></p>'+
+        '<div class="layer-btns row1">'+
+          '<button id="layerHideBtn">Sembunyi</button>'+
+          '<button id="layerDelBtn" class="danger">Hapus</button>'+
+          '<button id="layerClearBtn">Batal</button>'+
+        "</div>"+
+        '<div class="layer-btns row2">'+
+          '<button id="layerUndoBtn">Undo</button>'+
+          '<button id="layerResetBtn">Reset</button>'+
+          '<button id="layerRestoreBtn" hidden aria-label="Pulihkan asli">Pulihkan</button>'+
+          '<button id="layerSaveBtn" class="primary">Simpan</button>'+
+        "</div>"+
+      "</div></div>";
+    wireLayer();
+    renderLayer();
+  }catch(e){
+    closeLayer();
+    $("#previewBody").innerHTML=
+      '<div class="layer-head"><button class="layer-back" id="layerBack" aria-label="Kembali">‹</button>'+
+      "<div><b>Layer</b><span>"+esc(a.origName)+"</span></div></div>"+
+      '<div class="layer-empty">'+esc(e.message)+"</div>";
+    $("#layerBack").onclick=()=>renderPreview();
+  }
+}
+function wireLayer(){
+  const a=layerState.asset;
+  $("#layerBack").onclick=()=>{
+    if(layerState.dirty&&!confirmLayerLeave())return;
+    closeLayer();renderPreview();
+  };
+  $("#layerWireBtn").onclick=()=>{
+    layerState.wireframe=!layerState.wireframe;
+    layerWire=layerState.wireframe;
+    refreshLayerPreview();
+  };
+  const list=$("#layerList");
+  list.addEventListener("click",e=>{
+    const groups=layerState.groups;
+    const more=e.target.closest("#layerMore");
+    if(more){layerState.showAll=true;renderLayer();return;}
+    const eye=e.target.closest("[data-layer-eye]");
+    if(eye){
+      const g=groups[Number(eye.dataset.layerEye)];
+      pushLayerHistory();
+      const hide=!g.hiddenAll;
+      g.els.forEach(el=>layerSetHidden(el,hide));
+      renderLayer();
+      toast("Lapisan "+g.number+(hide?" disembunyikan":" ditampilkan")+" ("+g.els.length+" objek)");
+      return;
+    }
+    if(e.target.closest("[data-layer-check]"))return; /* ditangani change */
+    const row=e.target.closest("[data-layer]");
+    if(row){
+      const g=groups[Number(row.dataset.layer)];
+      layerState.highlightKey=layerState.highlightKey===g.key?null:g.key;
+      renderLayer();
+    }
+  });
+  list.addEventListener("change",e=>{
+    const check=e.target.closest("[data-layer-check]");
+    if(!check)return;
+    const g=layerState.groups[Number(check.dataset.layerCheck)];
+    if(check.checked)g.els.forEach(el=>layerState.selected.add(el));
+    else g.els.forEach(el=>layerState.selected.delete(el));
+    layerState.highlightKey=g.key;
+    renderLayer();
+  });
+  list.addEventListener("keydown",e=>{
+    if(e.key!=="Enter"&&e.key!==" ")return;
+    const row=e.target.closest("[data-layer]");
+    if(!row||e.target!==row)return;
+    e.preventDefault();row.click();
+  });
+  $("#layerHideBtn").onclick=()=>{
+    if(!layerState.selected.size)return;
+    pushLayerHistory();
+    const hide=![...layerState.selected].every(layerHiddenSelf);
+    layerState.selected.forEach(el=>layerSetHidden(el,hide));
+    renderLayer();
+  };
+  $("#layerDelBtn").onclick=()=>{
+    if(!layerState.selected.size)return;
+    pushLayerHistory();
+    const n=layerState.selected.size;
+    layerState.selected.forEach(el=>el.remove());
+    layerState.selected=new Set();
+    layerState.highlightKey=null;layerState.highlightEls=new Set();
+    renderLayer();
+    toast(n+" objek dihapus · Undo untuk membatalkan");
+  };
+  $("#layerClearBtn").onclick=()=>{
+    layerState.selected=new Set();
+    layerState.highlightKey=null;layerState.highlightEls=new Set();
+    renderLayer();
+  };
+  $("#layerUndoBtn").onclick=()=>{
+    const xml=layerState.history.pop();
+    if(xml!==undefined)restoreLayerXml(xml);
+  };
+  $("#layerResetBtn").onclick=()=>{
+    if(serializeLayerDoc()===layerState.savedXml)return;
+    pushLayerHistory();
+    restoreLayerXml(layerState.savedXml);
+    toast("Kembali ke kondisi saat dibuka");
+  };
+  $("#layerSaveBtn").onclick=()=>saveLayer(a);
+  $("#layerRestoreBtn").onclick=async()=>{
+    if(!layerState.restoreArmed){
+      layerState.restoreArmed=true;
+      $("#layerRestoreBtn").textContent="Yakin pulihkan?";
+      setTimeout(()=>{if(layerState){layerState.restoreArmed=false;
+        const b=$("#layerRestoreBtn");if(b)b.textContent="Pulihkan";}},3000);
+      return;
+    }
+    layerState.restoreArmed=false;
+    await restoreOriginal(a);
+  };
+}
+let layerLeaveArmed=false,layerLeaveTimer;
+function confirmLayerLeave(){
+  /* Ketuk dua kali: perubahan belum disimpan akan hilang. */
+  if(layerLeaveArmed){layerLeaveArmed=false;return true;}
+  layerLeaveArmed=true;
+  toast("Perubahan belum disimpan. Ketuk ‹ lagi untuk membuangnya.",3200);
+  clearTimeout(layerLeaveTimer);
+  layerLeaveTimer=setTimeout(()=>{layerLeaveArmed=false;},3200);
+  return false;
+}
+/* Grup kosong sisa penghapusan dibuang saat simpan (defs tidak pernah).
+   Grup yang dirujuk <use> dipertahankan agar referensi tidak putus. */
+function cleanupEmptyGroups(doc){
+  const referenced=new Set();
+  doc.querySelectorAll("use,image").forEach(el=>{
+    const href=el.getAttribute("href")||el.getAttribute("xlink:href")||"";
+    if(href.startsWith("#"))referenced.add(href.slice(1));
+  });
+  const clean=parent=>{
+    [...parent.children].forEach(child=>{
+      if(LAYER_SKIP.has(layerTag(child)))return;
+      clean(child);
+      if(LAYER_GROUP.has(layerTag(child))&&layerKids(child).length===0&&
+         !referenced.has(child.getAttribute("id")||""))child.remove();
+    });
+  };
+  clean(doc.documentElement);
+}
+async function saveLayer(a){
+  if(!layerState||layerState.asset!==a)return;
+  const btn=$("#layerSaveBtn");if(btn)btn.disabled=true;
+  try{
+    cleanupEmptyGroups(layerState.doc);
+    layerState.selected=new Set([...layerState.selected].filter(el=>el.isConnected));
+    layerState.highlightEls=new Set([...layerState.highlightEls].filter(el=>el.isConnected));
+    if(!layerState.highlightEls.size)layerState.highlightKey=null;
+    const xml=serializeLayerDoc();
+    const blob=new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n'+xml],
+      {type:"image/svg+xml;charset=utf-8"});
+    let backup=undefined;
+    if(!a.hasBackup){
+      backup=await assetBlob(a); /* asli sebelum edit pertama */
+      if(backup)a.hasBackup=true;
+    }
+    a.layerEdited=true;
+    a.size=blob.size;
+    a.svgSummary=await svgSummary(blob);
+    if(a.previewUrl)URL.revokeObjectURL(a.previewUrl);
+    a.previewUrl=URL.createObjectURL(blob);
+    await persistAsset(a,blob,undefined,backup);
+    layerState.savedXml=xml;
+    render();      /* grid di belakang sheet ikut segar; layer tidak di-render ulang */
+    renderLayer();
+    toast("Lapisan tersimpan ✓");
+  }catch(e){
+    toast("Gagal menyimpan: "+e.message,5000);
+    updateLayerBar();
+  }
+}
+async function restoreOriginal(a){
+  const backup=await backupBlobOf(a);
+  if(!backup){toast("Backup asli tidak ada");return;}
+  a.hasBackup=false;a.layerEdited=false;a.size=backup.size;
+  a.svgSummary=await svgSummary(backup);
+  if(a.previewUrl)URL.revokeObjectURL(a.previewUrl);
+  a.previewUrl=URL.createObjectURL(backup);
+  await persistAsset(a,backup,undefined,null);
+  layerState.doc=parseSvgText(await backup.text());
+  layerState.savedXml=serializeLayerDoc();
+  layerState.history=[];layerState.selected=new Set();
+  layerState.highlightKey=null;layerState.highlightEls=new Set();
+  render();renderLayer();
+  toast("Asli dipulihkan ✓");
+}
+
+/* ================= Wiring ================= */
+function applyTheme(){
+  if(settings.theme==="system")document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme=settings.theme;
+}
+$("#btnTheme").onclick=()=>{
+  const dark=settings.theme==="dark"||
+    (settings.theme==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);
+  settings.theme=dark?"light":"dark";saveSettings();applyTheme();
+};
+$("#btnPick").onclick=()=>$("#fileInput").click();
+$("#btnFolder").onclick=()=>$("#folderInput").click();
+["#fileInput","#folderInput"].forEach(sel=>$(sel).onchange=e=>{addFiles(e.target.files);e.target.value="";});
+$("#companionInput").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";
+  const a=assets.find(x=>x.id===companionTarget);if(!f||!a)return;
+  a.hasCompanion=true;a.companionName=f.name;a.lowConfidence=false;
+  if(a.previewUrl)URL.revokeObjectURL(a.previewUrl);
+  a.previewUrl=URL.createObjectURL(f);
+  await persistAsset(a,undefined,f);
+  render();toast("Preview terpasang");
+};
+["dragenter","dragover"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();document.body.classList.add("dragging");}));
+["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();if(ev==="drop"||e.target===document.documentElement)document.body.classList.remove("dragging");}));
+document.addEventListener("drop",e=>{document.body.classList.remove("dragging");if(e.dataTransfer&&e.dataTransfer.files.length)addFiles(e.dataTransfer.files);});
+
+$("#btnGrid").onclick=()=>{viewMode="grid";localStorage.setItem("mms-view",viewMode);render();};
+$("#btnList").onclick=()=>{viewMode="list";localStorage.setItem("mms-view",viewMode);render();};
+$("#btnClear").onclick=async()=>{
+  if(batch.running)return;
+  if(!confirmClear())return;
+  assets.forEach(a=>a.previewUrl&&URL.revokeObjectURL(a.previewUrl));
+  assets=[];batch.total=0;batch.done=0;
+  await idb.clear().catch(()=>{});
+  render();toast("Semua aset dihapus");
+};
+let clearArmed=false,clearTimer;
+function confirmClear(){
+  // Ketuk dua kali: tanpa dialog panjang.
+  if(clearArmed){clearArmed=false;$("#btnClear").textContent="Hapus semua";return true;}
+  clearArmed=true;$("#btnClear").textContent="Yakin hapus?";
+  clearTimeout(clearTimer);
+  clearTimer=setTimeout(()=>{clearArmed=false;const b=$("#btnClear");if(b)b.textContent="Hapus semua";},3000);
+  return false;
+}
+
+$("#assetArea").addEventListener("click",e=>{
+  const del=e.target.closest("[data-del]");
+  if(del){const a=assets.find(x=>x.id===del.dataset.del);if(a&&a.status!=="processing")deleteAsset(a);return;}
+  const item=e.target.closest("[data-open]");if(!item)return;
+  const a=assets.find(x=>x.id===item.dataset.open);if(!a)return;
+  /* Aset gagal dibuka dulu supaya sebab errornya terbaca; coba lagi dari preview. */
+  previewId=a.id;renderPreview();openSheet("#previewSheet");
+});
+$("#assetArea").addEventListener("keydown",e=>{
+  if(e.key!=="Enter"&&e.key!==" ")return;
+  const item=e.target.closest("[data-open]");if(!item)return;
+  e.preventDefault();item.click();
+});
+
+$("#btnGenerate").onclick=()=>{
+  if(batch.running){stopBatch();return;}
+  const pending=assets.filter(a=>!hasMeta(a));
+  runBatch(pending.length?pending:[...assets]);
+};
+$("#btnExportAsset").onclick=()=>{
+  if(!exportList().length){toast("Generate metadata dulu");return;}
+  openSheet("#assetSheet");
+};
+$$("#assetSheet [data-format]").forEach(b=>b.onclick=()=>{
+  closeSheets();exportZip(b.dataset.format);
+});
+$("#btnExportMeta").onclick=()=>openSheet("#exportSheet");
+$("#expAdobe").onclick=()=>{closeSheets();exportCsv("adobe");};
+$("#expSs").onclick=()=>{closeSheets();exportCsv("ss");};
+$("#expBoth").onclick=()=>{closeSheets();exportCsv("both");};
+
+/* Settings */
+function fillCfg(){
+  $("#cfgBase").value=apiBase();$("#cfgModel").value=settings.model;
+  $("#cfgLocal").checked=!!settings.localMode;
+  const keyInput=$("#cfgKey");
+  keyInput.type="password";$("#btnShowKey").textContent="Lihat";
+  keyInput.value=getKey(); /* key tersimpan tampil ter-mask, tanpa ketik ulang */
+  const s=$("#cfgStatus");s.textContent="";s.className="status-line";
+}
+/* Selalu baca nilai yang sedang tertera di sheet, lalu simpan. Jadi menempel
+   key lalu langsung menekan Test (tanpa Simpan dulu) tetap bekerja. */
+function readCfg(){
+  settings.base=normalizeBase($("#cfgBase").value);
+  settings.model=$("#cfgModel").value.trim().replace(/\s+/g,"")||"deepseek-v4.1-flash-1017";
+  settings.remember=true;
+  settings.localMode=$("#cfgLocal").checked;
+  saveSettings();setKey($("#cfgKey").value);
+  $("#cfgBase").value=settings.base;$("#cfgModel").value=settings.model;
+  $("#cfgKey").value=getKey();
+}
+$("#btnSettings").onclick=()=>{fillCfg();openSheet("#settingsSheet");};
+$("#btnShowKey").onclick=()=>{const i=$("#cfgKey");const show=i.type==="password";
+  i.type=show?"text":"password";$("#btnShowKey").textContent=show?"Sembunyi":"Lihat";};
+/* Simpan otomatis saat diketik/ditempel, tanpa menunggu Simpan/Test,
+   jadi key/base/model tetap ada walau sheet langsung ditutup. */
+$("#cfgKey").addEventListener("input",e=>setKey(e.target.value));
+$("#cfgBase").addEventListener("input",e=>{
+  settings.base=e.target.value.trim();saveSettings();});
+$("#cfgModel").addEventListener("input",e=>{
+  settings.model=e.target.value.trim().replace(/\s+/g,"");saveSettings();});
+$("#cfgLocal").addEventListener("change",e=>{
+  settings.localMode=e.target.checked;saveSettings();});
+$("#btnClearKey").onclick=()=>{
+  setKey("");
+  $("#cfgKey").value="";
+  const s=$("#cfgStatus");
+  s.className="status-line";s.textContent="Key dihapus dari browser ini.";
+};
+$("#btnSaveCfg").onclick=()=>{
+  readCfg();
+  closeSheets();toast("Tersimpan");
+};
+$("#btnTest").onclick=async()=>{
+  readCfg(); /* Test ikut menyimpan key + konfigurasi yang sedang tertera */
+  const s=$("#cfgStatus"),btn=$("#btnTest");
+  if(!getKey()){s.className="status-line err";s.textContent="✕ API key masih kosong.";return;}
+  s.className="status-line";s.textContent="Menghubungi FreeModel…";
+  btn.disabled=true;
+  try{
+    const r=await testConnection();
+    s.className="status-line "+(r.bad?"err":"ok");
+    s.textContent="✓ Terhubung"+(r.ids?" · "+r.ids.length+" model":"")+
+      " · "+settings.model+(r.warning?" · "+r.warning:"");
+  }catch(e){
+    s.className="status-line err";s.textContent="✕ "+e.message;
+  }finally{btn.disabled=false;}
+};
+
+/* ================= PWA (install + service worker) =================
+   Semua dijaga: dibuka sebagai file lokal tunggal atau di Ruang (tanpa
+   manifest.webmanifest / sw.js / icons/) aplikasi tetap jalan normal,
+   tombol Install tetap tersembunyi, dan tidak ada error. File PWA itu
+   disertakan saat deploy (mis. Vercel) di samping index.html. */
+(function pwa(){
+  const btn=$("#btnInstall");
+  let deferredInstall=null;
+  const isStandalone=()=>
+    (window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||
+    navigator.standalone===true;
+  function syncInstallBtn(){
+    if(btn)btn.hidden=!(deferredInstall&&!isStandalone());
+  }
+  window.addEventListener("beforeinstallprompt",e=>{
+    e.preventDefault(); /* tampilkan lewat tombol Install, bukan banner otomatis */
+    deferredInstall=e;
+    syncInstallBtn();
+  });
+  window.addEventListener("appinstalled",()=>{
+    deferredInstall=null;
+    syncInstallBtn();
+    toast("Terpasang");
+  });
+  if(window.matchMedia){
+    const mq=matchMedia("(display-mode: standalone)");
+    if(mq.addEventListener)mq.addEventListener("change",syncInstallBtn);
+  }
+  if(btn)btn.onclick=async()=>{
+    if(!deferredInstall){syncInstallBtn();return;}
+    const installEvent=deferredInstall;
+    deferredInstall=null; /* event install hanya bisa dipakai sekali */
+    syncInstallBtn();
+    try{
+      /* BeforeInstallPromptEvent: tampilkan dialog install bawaan browser */
+      const showInstall=installEvent.prompt.bind(installEvent);
+      await showInstall();
+      await installEvent.userChoice; /* diterima/ditolak: tombol tetap sembunyi */
+    }catch(e){/* abaikan: browser menolak prompt */}
+    syncInstallBtn();
+  };
+  syncInstallBtn(); /* tersembunyi sampai browser menyatakan bisa diinstall */
+
+  /* Service worker hanya di http/https (bukan file://). Kalau sw.js tidak
+     ada di samping halaman ini, registrasi gagal diam-diam. */
+  if((location.protocol==="http:"||location.protocol==="https:")&&
+     "serviceWorker" in navigator){
+    const register=()=>{
+      try{
+        navigator.serviceWorker.register("sw.js")
+          .then(reg=>{if(reg&&reg.update)reg.update().catch(()=>{});})
+          .catch(()=>{});
+      }catch(e){/* abaikan */}
+    };
+    if(document.readyState==="complete")register();
+    else window.addEventListener("load",register,{once:true});
+  }
+})();
+
+/* ================= Init ================= */
+(async function init(){
+  applyTheme();render();
+  try{
+    await idb.open();
+    const recs=await idb.all();
+    assets=recs.sort((x,y)=>x.createdAt-y.createdAt).map(r=>{
+      const{blob,companionBlob,backupBlob,...a}=r;
+      a.previewUrl=null;a.hasBlob=!!blob;a.hasCompanion=!!companionBlob;
+      a.hasBackup=!!backupBlob;
+      if(!a.meta)a.meta=emptyMeta(a);
+      a.status=a.status==="processing"?"pending":hasMeta(a)?"done":a.status==="failed"?"failed":"pending";
+      const previewBlob=a.ext==="eps"?companionBlob:blob;
+      if(previewBlob&&(a.ext!=="eps"||companionBlob))a.previewUrl=URL.createObjectURL(previewBlob);
+      return a;
+    });
+  }catch(e){toast("Penyimpanan lokal tidak tersedia");}
+  render();
+})();
+</script>
+</body>
+</html>
